@@ -21,6 +21,8 @@ public sealed class MirrorGenerator
     private readonly RemoteJellyfinClient _client;
     private readonly string _instanceId;
     private readonly string _localBaseUrl;
+    private readonly string _playbackMode;
+    private readonly string _directMediaUrlTemplate;
     private readonly bool _downloadImages;
     private readonly bool _removeStaleFiles;
     private readonly ILogger _logger;
@@ -45,11 +47,26 @@ public sealed class MirrorGenerator
 
     private static readonly string[] ManagedArtworkExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
 
-    public MirrorGenerator(RemoteJellyfinClient client, string instanceId, string localBaseUrl, bool downloadImages, bool removeStaleFiles, ILogger logger)
+    public MirrorGenerator(RemoteJellyfinClient client, string instanceId, string localBaseUrl, bool downloadImages, bool removeStaleFiles, ILogger logger,
+        string playbackMode = "Proxy",
+        string directMediaUrlTemplate = "")
     {
         _client = client;
         _instanceId = instanceId;
         _localBaseUrl = RemoteJellyfinClient.NormalizeBaseUrl(localBaseUrl);
+        _playbackMode = playbackMode;
+        _directMediaUrlTemplate = directMediaUrlTemplate;
+
+        if (!Configuration.DirectPlaybackUrl.IsValidMode(_playbackMode))
+        {
+            throw new ArgumentException("Invalid playback mode.");
+        }
+
+        if (_playbackMode == "Direct")
+        {
+            Configuration.DirectPlaybackUrl.Build(
+                _directMediaUrlTemplate, "validation", "video");
+        }
         _downloadImages = downloadImages;
         _removeStaleFiles = removeStaleFiles;
         _logger = logger;
@@ -608,7 +625,10 @@ public sealed class MirrorGenerator
         => imageType == "Backdrop" ? item.HasBackdrop : item.HasImage(imageType);
 
     private string BuildUrl(RemoteItem item, string kind)
-        => $"{_localBaseUrl}/JellyfinToJellyfin/stream/{Uri.EscapeDataString(_instanceId)}/{Uri.EscapeDataString(item.Id!)}?k={kind}";
+        => _playbackMode == "Direct"
+            ? Configuration.DirectPlaybackUrl.Build(
+                _directMediaUrlTemplate, item.Id!, kind)
+            : $"{_localBaseUrl}/JellyfinToJellyfin/stream/{Uri.EscapeDataString(_instanceId)}/{Uri.EscapeDataString(item.Id!)}?k={kind}";
 
     private static IEnumerable<RemoteItem> GetChildren(ILookup<string, RemoteItem> children, RemoteItem item)
         => string.IsNullOrEmpty(item.Id) ? Array.Empty<RemoteItem>() : children[item.Id!];

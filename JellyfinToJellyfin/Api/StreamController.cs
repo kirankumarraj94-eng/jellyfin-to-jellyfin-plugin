@@ -54,6 +54,12 @@ public sealed class StreamController : ControllerBase
             return NotFound($"Unknown or unconfigured instance '{instanceId}'.");
         }
 
+        if (!instance.Enabled || instance.PlaybackMode != "Proxy")
+        {
+            return StatusCode(403,
+                "Proxy streaming is disabled for this instance.");
+        }
+
         var targetUrl = RemoteJellyfinClient.BuildStreamUrl(instance.BaseUrl, itemId, k);
         using var client = new RemoteJellyfinClient(instance.BaseUrl, instance.Username, instance.Password);
 

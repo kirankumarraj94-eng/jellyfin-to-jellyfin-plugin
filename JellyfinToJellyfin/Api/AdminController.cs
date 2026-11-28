@@ -88,6 +88,31 @@ public sealed class AdminController : ControllerBase
             instance.Username = (instance.Username ?? string.Empty).Trim();
             instance.Password ??= string.Empty;
 
+            instance.PlaybackMode =
+                (instance.PlaybackMode ?? string.Empty).Trim();
+
+            instance.DirectMediaUrlTemplate =
+                (instance.DirectMediaUrlTemplate ?? string.Empty).Trim();
+
+            if (!DirectPlaybackUrl.IsValidMode(instance.PlaybackMode))
+            {
+                return BadRequest("Invalid playback mode.");
+            }
+
+            if (instance.PlaybackMode == "Direct")
+            {
+                try
+                {
+                    DirectPlaybackUrl.Build(
+                        instance.DirectMediaUrlTemplate,
+                        "validation", "video");
+                }
+                catch (ArgumentException ex)
+                {
+                    return BadRequest(ex.Message);
+                }
+            }
+
             // Preserve sync bookkeeping: the configuration page never sends fresh values for these fields.
             var previous = previousInstances.FirstOrDefault(p => string.Equals(p.Id, instance.Id, StringComparison.OrdinalIgnoreCase));
             if (previous is not null)

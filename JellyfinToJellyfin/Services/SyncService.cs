@@ -288,7 +288,11 @@ public sealed class SyncService
         var items = result.Items ?? new List<RemoteItem>();
         progress(0.15);
 
-        var generator = new MirrorGenerator(client, instance.Id, localBaseUrl, instance.DownloadImages, instance.RemoveStaleFiles, _logger);
+        var generator = new MirrorGenerator(
+            client, instance.Id, localBaseUrl,
+            instance.DownloadImages, instance.RemoveStaleFiles,
+            _logger, instance.PlaybackMode,
+            instance.DirectMediaUrlTemplate);
         await generator.GenerateAsync(items, libraryDir, cancellationToken).ConfigureAwait(false);
 
         report.Warnings.AddRange(generator.Warnings);
