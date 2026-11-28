@@ -87,8 +87,13 @@ public sealed class DirectPlaybackTests
             DirectPlaybackUrl.IsValidMode("Unknown"));
     }
 
-    [Fact]
-    public async Task DirectModeWritesExternalStrm()
+    [Theory]
+    [InlineData("http://local:8096/")]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task DirectModeWritesExternalStrm(
+        string? localBaseUrl)
     {
         var root = Path.Combine(
             Path.GetTempPath(),
@@ -107,7 +112,7 @@ public sealed class DirectPlaybackTests
             var generator = new MirrorGenerator(
                 client,
                 "inst1",
-                "http://local:8096/",
+                localBaseUrl!,
                 false,
                 false,
                 NullLogger.Instance,
