@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+using JellyfinToJellyfin.Services.Playback;
 using JellyfinToJellyfin.Services;
 using JellyfinToJellyfin.Tasks;
 using MediaBrowser.Controller;
@@ -15,6 +17,14 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     /// <inheritdoc />
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
+        // Phase 7C: diagnostic playback interception.
+        serviceCollection.AddScoped<PlaybackProbeActionFilter>();
+
+        serviceCollection.Configure<MvcOptions>(options =>
+        {
+            options.Filters.AddService<PlaybackProbeActionFilter>();
+        });
+
         serviceCollection.AddSingleton<SyncService>();
         serviceCollection.AddSingleton<IScheduledTask, LibrarySyncTask>();
         serviceCollection.AddHostedService<StartupSyncService>();
