@@ -86,7 +86,7 @@ Dashboard → **Plugins** → **Jellyfin to Jellyfin**.
 | Instance id | Leave empty to generate one. It appears in folder and URL names, so a short value such as `nas` is nicer if you set it by hand. |
 | Remote base URL | `http://192.168.1.20:8096` |
 | Remote user name | The account from step 1. |
-| Remote password | Its password. |
+| Remote password | Enter it on first setup or when changing it. A blank field keeps the saved password for the same source ID, URL and account. |
 | Output folder (optional) | Empty = use the global base folder. |
 | Local server URL for .strm (optional) | Empty = use the global value. |
 | Download artwork | Posters/backdrops/logos. Slower sync, nicer libraries. |
