@@ -24,6 +24,7 @@ public sealed class RemoteAdaptiveTests
     [InlineData("Videos", "GetVideoStream", true)]
     [InlineData("Videos", "GetVideoStreamByContainer", true)]
     [InlineData("Audio", "GetAudioStream", true)]
+    [InlineData("UniversalAudio", "GetUniversalAudioStream", true)]
     [InlineData("DynamicHls", "GetHlsVideoSegment", true)]
     [InlineData("HlsSegment", "GetHlsPlaylistLegacy", true)]
     [InlineData("Library", "GetDownload", true)]
@@ -34,6 +35,26 @@ public sealed class RemoteAdaptiveTests
     public void DeliveryGuardTargetsOnlyMediaActions(string controller, string action, bool expected)
         => Assert.Equal(expected, PlaybackProbeActionFilter.IsMediaDeliveryAction(
             new ControllerActionDescriptor { ControllerName = controller, ActionName = action }));
+
+    [Theory]
+    [InlineData("GetSubtitle", false)]
+    [InlineData("GetSubtitleWithTicks", false)]
+    [InlineData("GetSubtitle", true)]
+    [InlineData("GetSubtitleWithTicks", true)]
+    public void SubtitleGuardUsesTheEffectiveItemId(string actionName, bool queryOverride)
+    {
+        var routeId = Guid.NewGuid();
+        var queryId = Guid.NewGuid();
+        var arguments = new Dictionary<string, object?>
+        {
+            ["routeItemId"] = routeId,
+            ["itemId"] = queryOverride ? queryId : null
+        };
+        var action = new ControllerActionDescriptor { ControllerName = "Subtitle", ActionName = actionName };
+
+        Assert.True(PlaybackProbeActionFilter.TryGetTargetItemId(arguments, action, out var selected));
+        Assert.Equal(queryOverride ? queryId : routeId, selected);
+    }
 
     [Fact]
     public async Task AdaptiveSyncReplacesLegacyExternalUrlWithUnavailableEndpoint()

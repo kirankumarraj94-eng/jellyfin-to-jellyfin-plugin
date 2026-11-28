@@ -35,3 +35,7 @@ Use an approved release artifact built for the verified host. The current branch
 1. Record the running image digest, plugin version and volume paths. Back up the Jellyfin config volume, affected mirror trees and current plugin DLL. Pause scheduled mirror sync during the change.
 2. Stop the Jellyfin container. Replace the plugin DLL in the configured plugin directory under the mounted `/config` volume. Preserve ownership and permissions, then start the existing container. Check startup logs, Dashboard plugin loading, native playback and the existing modes before running a manual mirror sync. Resume scheduled sync after verification.
 3. To roll back, stop the container and restore the backed-up DLL, plugin configuration and mirror files as a set. Start the original image, rescan affected libraries, verify local and remote regressions, and resume scheduled sync.
+
+## Stock-server follow-up
+
+Run `node tools/redirect-contract-check.mjs` for the loopback HTTP proof. It uses synthetic credentials and covers redirect, Range and relative playlist URL behavior without a Jellyfin host. See [Stock remote delivery](STOCK_REMOTE_DELIVERY.md) for version-specific findings and remaining client checks.

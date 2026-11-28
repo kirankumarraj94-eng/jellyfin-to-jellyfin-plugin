@@ -38,8 +38,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     {
         var configuration = Plugin.Instance?.Configuration;
         if (configuration is null
-            || context.ActionDescriptor is not ControllerActionDescriptor action
-            || !TryGetItemId(context, "itemId", out var itemId))
+            || context.ActionDescriptor is not ControllerActionDescriptor action)
         {
             await next().ConfigureAwait(false);
             return;
@@ -48,7 +47,8 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         var isPlaybackInfo = action.ControllerName == "MediaInfo"
             && action.ActionName is ("GetPlaybackInfo" or "GetPostedPlaybackInfo");
         var isMediaDelivery = IsMediaDeliveryAction(action);
-        if (!isPlaybackInfo && !isMediaDelivery)
+        if ((!isPlaybackInfo && !isMediaDelivery)
+            || !TryGetTargetItemId(context.ActionArguments, action, out var itemId))
         {
             await next().ConfigureAwait(false);
             return;
@@ -323,10 +323,15 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     private static ObjectResult PlaybackProblem(int status, string title)
         => new(new ProblemDetails { Status = status, Title = title }) { StatusCode = status };
 
-    private static bool TryGetItemId(ActionExecutingContext context, string name, out Guid id)
+    internal static bool TryGetTargetItemId(
+        IDictionary<string, object?> arguments, ControllerActionDescriptor action, out Guid id)
+        => TryGetItemId(arguments, "itemId", out id)
+            || (action.ControllerName == "Subtitle" && TryGetItemId(arguments, "routeItemId", out id));
+
+    private static bool TryGetItemId(IDictionary<string, object?> arguments, string name, out Guid id)
     {
         id = default;
-        if (context.ActionArguments.TryGetValue(name, out var value))
+        if (arguments.TryGetValue(name, out var value))
         {
             if (value is Guid guid)
             {
@@ -353,7 +358,8 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
             }
         }
 
-        return TryGetItemId(context, "mediaSourceId", out id);
+        return TryGetItemId(context.ActionArguments, "mediaSourceId", out id)
+            || TryGetItemId(context.ActionArguments, "routeMediaSourceId", out id);
     }
 
     internal static bool IsMediaDeliveryAction(ControllerActionDescriptor action)
@@ -361,6 +367,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         {
             "Videos" => action.ActionName is "GetVideoStream" or "GetVideoStreamByContainer",
             "Audio" => action.ActionName is "GetAudioStream" or "GetAudioStreamByContainer",
+            "UniversalAudio" => action.ActionName == "GetUniversalAudioStream",
             "DynamicHls" => true,
             "HlsSegment" => action.ActionName is "GetHlsAudioSegmentLegacy" or "GetHlsPlaylistLegacy" or "GetHlsVideoSegmentLegacy",
             "Library" => action.ActionName is "GetFile" or "GetDownload",
