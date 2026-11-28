@@ -27,6 +27,10 @@ public sealed class MirrorGenerator
     private readonly bool _removeStaleFiles;
     private readonly ILogger _logger;
 
+    private readonly string? _remoteLibraryId;
+
+    private readonly Playback.RemoteItemMappingStore _mappingStore = new();
+
     // Tracks every mirror file this run intends to own, so a second source item mapping onto the same
     // path (duplicate titles, multi-version episodes, same-named folders) is reported instead of silently
     // overwriting an already generated file.
@@ -49,10 +53,12 @@ public sealed class MirrorGenerator
 
     public MirrorGenerator(RemoteJellyfinClient client, string instanceId, string localBaseUrl, bool downloadImages, bool removeStaleFiles, ILogger logger,
         string playbackMode = "Proxy",
-        string directMediaUrlTemplate = "")
+        string directMediaUrlTemplate = "",
+        string? remoteLibraryId = null)
     {
         _client = client;
         _instanceId = instanceId;
+        _remoteLibraryId = remoteLibraryId;
         _localBaseUrl = RemoteJellyfinClient.NormalizeBaseUrl(localBaseUrl);
         _playbackMode = playbackMode;
         _directMediaUrlTemplate = directMediaUrlTemplate;
@@ -244,7 +250,7 @@ public sealed class MirrorGenerator
     {
         Directory.CreateDirectory(movieDir);
         var baseName = Path.GetFileName(movieDir);
-        await WriteStrmAsync(Path.Combine(movieDir, baseName + ".strm"), BuildUrl(item, "video"), ct).ConfigureAwait(false);
+        await WriteStrmAsync(Path.Combine(movieDir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         await WriteNfoAsync(Path.Combine(movieDir, baseName + ".nfo"), NfoBuilder.Movie(item), ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Primary", Path.Combine(movieDir, "poster.jpg"), 600, ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Backdrop", Path.Combine(movieDir, "fanart.jpg"), 1920, ct).ConfigureAwait(false);
@@ -275,7 +281,7 @@ public sealed class MirrorGenerator
     {
         Directory.CreateDirectory(dir);
         var baseName = EpisodeBaseName(item, seriesName);
-        await WriteStrmAsync(Path.Combine(dir, baseName + ".strm"), BuildUrl(item, "video"), ct).ConfigureAwait(false);
+        await WriteStrmAsync(Path.Combine(dir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         var season = item.ParentIndexNumber ?? 0;
         var episode = item.IndexNumber ?? 0;
         await WriteNfoAsync(Path.Combine(dir, baseName + ".nfo"), NfoBuilder.Episode(item, season, episode), ct).ConfigureAwait(false);
@@ -302,14 +308,14 @@ public sealed class MirrorGenerator
         Directory.CreateDirectory(dir);
         var title = PathSanitizer.Sanitize(item.Name, "Track");
         var baseName = item.IndexNumber is int n ? $"{n:00} - {title}" : title;
-        await WriteStrmAsync(Path.Combine(dir, baseName + ".strm"), BuildUrl(item, "audio"), ct).ConfigureAwait(false);
+        await WriteStrmAsync(Path.Combine(dir, baseName + ".strm"), BuildUrl(item, "audio"), item, "audio", ct).ConfigureAwait(false);
     }
 
     private async Task WriteGenericVideoAsync(RemoteItem item, string videoDir, CancellationToken ct)
     {
         Directory.CreateDirectory(videoDir);
         var baseName = Path.GetFileName(videoDir);
-        await WriteStrmAsync(Path.Combine(videoDir, baseName + ".strm"), BuildUrl(item, "video"), ct).ConfigureAwait(false);
+        await WriteStrmAsync(Path.Combine(videoDir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         await WriteNfoAsync(Path.Combine(videoDir, baseName + ".nfo"), NfoBuilder.Movie(item), ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Primary", Path.Combine(videoDir, "poster.jpg"), 600, ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Backdrop", Path.Combine(videoDir, "fanart.jpg"), 1920, ct).ConfigureAwait(false);
@@ -319,13 +325,18 @@ public sealed class MirrorGenerator
     {
         Directory.CreateDirectory(videoDir);
         var baseName = Path.GetFileName(videoDir);
-        await WriteStrmAsync(Path.Combine(videoDir, baseName + ".strm"), BuildUrl(item, "video"), ct).ConfigureAwait(false);
+        await WriteStrmAsync(Path.Combine(videoDir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         await WriteNfoAsync(Path.Combine(videoDir, baseName + ".nfo"), NfoBuilder.MusicVideo(item), ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Primary", Path.Combine(videoDir, "poster.jpg"), 600, ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Backdrop", Path.Combine(videoDir, "fanart.jpg"), 1920, ct).ConfigureAwait(false);
     }
 
-    private async Task WriteStrmAsync(string path, string url, CancellationToken ct)
+    private async Task WriteStrmAsync(
+        string path,
+        string url,
+        RemoteItem item,
+        string mediaKind,
+        CancellationToken ct)
     {
         var parent = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(parent))
@@ -336,6 +347,50 @@ public sealed class MirrorGenerator
         if (!ClaimPath(path))
         {
             return;
+        }
+
+        // Generate or repair persistent remote identity even
+        // when the existing STRM content has not changed.
+        if (_remoteLibraryId is not null)
+        {
+            var mapping = new Playback.RemoteItemMapping
+            {
+                InstanceId = _instanceId,
+                RemoteItemId = item.Id!,
+                RemoteLibraryId = _remoteLibraryId,
+                MediaKind = mediaKind
+            };
+
+            if (!mapping.IsValid())
+            {
+                throw new InvalidOperationException(
+                    "Cannot generate an invalid remote item mapping.");
+            }
+
+            var mappingPath =
+                Playback.RemoteItemMappingStore.GetMappingPath(path);
+
+            if (!ClaimPath(mappingPath))
+            {
+                throw new InvalidOperationException(
+                    "Duplicate remote item mapping path.");
+            }
+
+            var existing = await _mappingStore
+                .ReadAsync(path, ct)
+                .ConfigureAwait(false);
+
+            if (existing is null
+                || existing.SchemaVersion != mapping.SchemaVersion
+                || existing.InstanceId != mapping.InstanceId
+                || existing.RemoteItemId != mapping.RemoteItemId
+                || existing.RemoteLibraryId != mapping.RemoteLibraryId
+                || existing.MediaKind != mapping.MediaKind)
+            {
+                await _mappingStore
+                    .WriteAsync(path, mapping, ct)
+                    .ConfigureAwait(false);
+            }
         }
 
         if (await ContentMatchesAsync(path, url, ct).ConfigureAwait(false))
@@ -434,6 +489,23 @@ public sealed class MirrorGenerator
         return false;
     }
 
+    private bool IsStaleMappingFile(string path)
+    {
+        const string suffix = ".j2j.json";
+
+        if (_remoteLibraryId is null
+            || !path.EndsWith(
+                ".strm.j2j.json",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var strmPath = path[..^suffix.Length];
+
+        return !_targetPaths.Contains(strmPath);
+    }
+
     /// <summary>
     /// Deletes mirror files that no longer map to a remote item. The pass only runs when the sync produced
     /// mirror paths and no item failed, so an empty or partial listing can never wipe an existing mirror, and
@@ -496,7 +568,8 @@ public sealed class MirrorGenerator
             // Defence in depth: never delete outside the mapped library folder, whatever the enumeration returned.
             if (!fullPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
                 || _targetPaths.Contains(fullPath)
-                || !IsManagedMirrorFile(fullPath))
+                || (!IsManagedMirrorFile(fullPath)
+                    && !IsStaleMappingFile(fullPath)))
             {
                 continue;
             }

@@ -305,7 +305,8 @@ public sealed class SyncService
             client, instance.Id, localBaseUrl,
             instance.DownloadImages, instance.RemoveStaleFiles,
             _logger, instance.PlaybackMode,
-            instance.DirectMediaUrlTemplate);
+            instance.DirectMediaUrlTemplate,
+            remote.ItemId);
         await generator.GenerateAsync(items, libraryDir, cancellationToken).ConfigureAwait(false);
 
         report.Warnings.AddRange(generator.Warnings);

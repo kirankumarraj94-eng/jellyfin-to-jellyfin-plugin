@@ -285,6 +285,179 @@ public sealed class MirrorGeneratorTests : IDisposable
         Assert.Equal(0, generator.StaleRemoved);
     }
 
+
+    private const string MappingMovieId =
+        "af4f63fa7397c7a484f34706be604a27";
+
+    private const string MappingLibraryId =
+        "11111111111111111111111111111111";
+
+    private RemoteItem CreateMappingMovie()
+    {
+        return new RemoteItem
+        {
+            Id = MappingMovieId,
+            Name = "Mapping Test Movie",
+            Type = "Movie",
+            ProductionYear = 2025
+        };
+    }
+
+    private MirrorGenerator CreateMappingGenerator(
+        bool removeStaleFiles = false)
+    {
+        return new MirrorGenerator(
+            _client,
+            "huoc",
+            "http://local:8096/",
+            false,
+            removeStaleFiles,
+            NullLogger.Instance,
+            remoteLibraryId: MappingLibraryId);
+    }
+
+    [Fact]
+    public async Task GeneratesRemoteItemMapping()
+    {
+        var generator = CreateMappingGenerator();
+
+        await generator.GenerateAsync(
+            new[] { CreateMappingMovie() },
+            _root,
+            CancellationToken.None);
+
+        var strm = Assert.Single(
+            Directory.GetFiles(
+                _root, "*.strm", SearchOption.AllDirectories));
+
+        var store = new JellyfinToJellyfin.Services.Playback
+            .RemoteItemMappingStore();
+
+        var mapping = await store.ReadAsync(strm);
+
+        Assert.NotNull(mapping);
+        Assert.Equal("huoc", mapping!.InstanceId);
+        Assert.Equal(MappingMovieId, mapping.RemoteItemId);
+        Assert.Equal(MappingLibraryId, mapping.RemoteLibraryId);
+        Assert.Equal("video", mapping.MediaKind);
+    }
+
+    [Fact]
+    public async Task BackfillsMissingMappingWithoutRewritingStrm()
+    {
+        var movie = CreateMappingMovie();
+
+        var first = CreateMappingGenerator();
+
+        await first.GenerateAsync(
+            new[] { movie }, _root, CancellationToken.None);
+
+        var strm = Assert.Single(
+            Directory.GetFiles(
+                _root, "*.strm", SearchOption.AllDirectories));
+
+        File.Delete(strm + ".j2j.json");
+
+        var second = CreateMappingGenerator();
+
+        await second.GenerateAsync(
+            new[] { movie }, _root, CancellationToken.None);
+
+        Assert.True(File.Exists(strm + ".j2j.json"));
+        Assert.Equal(0, second.StrmWritten);
+    }
+
+    [Fact]
+    public async Task RepairsCorruptedMapping()
+    {
+        var movie = CreateMappingMovie();
+
+        await CreateMappingGenerator().GenerateAsync(
+            new[] { movie }, _root, CancellationToken.None);
+
+        var strm = Assert.Single(
+            Directory.GetFiles(
+                _root, "*.strm", SearchOption.AllDirectories));
+
+        await File.WriteAllTextAsync(
+            strm + ".j2j.json", "{invalid");
+
+        await CreateMappingGenerator().GenerateAsync(
+            new[] { movie }, _root, CancellationToken.None);
+
+        var store = new JellyfinToJellyfin.Services.Playback
+            .RemoteItemMappingStore();
+
+        var mapping = await store.ReadAsync(strm);
+
+        Assert.NotNull(mapping);
+        Assert.Equal(MappingMovieId, mapping!.RemoteItemId);
+    }
+
+    [Fact]
+    public async Task RemovesStaleMappingWithRemovedMovie()
+    {
+        var movie = CreateMappingMovie();
+
+        var removed = new RemoteItem
+        {
+            Id = "22222222222222222222222222222222",
+            Name = "Removed Movie",
+            Type = "Movie",
+            ProductionYear = 2025
+        };
+
+        await CreateMappingGenerator().GenerateAsync(
+            new[] { movie, removed },
+            _root,
+            CancellationToken.None);
+
+        Assert.Equal(2, Directory.GetFiles(
+            _root,
+            "*.strm.j2j.json",
+            SearchOption.AllDirectories).Length);
+
+        await CreateMappingGenerator(
+            removeStaleFiles: true).GenerateAsync(
+                new[] { movie },
+                _root,
+                CancellationToken.None);
+
+        Assert.Single(Directory.GetFiles(
+            _root, "*.strm", SearchOption.AllDirectories));
+
+        Assert.Single(Directory.GetFiles(
+            _root,
+            "*.strm.j2j.json",
+            SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task PreservesUnchangedMapping()
+    {
+        var movie = CreateMappingMovie();
+
+        await CreateMappingGenerator().GenerateAsync(
+            new[] { movie }, _root, CancellationToken.None);
+
+        var mapping = Assert.Single(
+            Directory.GetFiles(
+                _root,
+                "*.strm.j2j.json",
+                SearchOption.AllDirectories));
+
+        File.SetLastWriteTimeUtc(
+            mapping,
+            new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var before = File.GetLastWriteTimeUtc(mapping);
+
+        await CreateMappingGenerator().GenerateAsync(
+            new[] { movie }, _root, CancellationToken.None);
+
+        Assert.Equal(before, File.GetLastWriteTimeUtc(mapping));
+    }
+
     private Task<MirrorGenerator> Mirror(params RemoteItem[] items)
         => Mirror(downloadImages: false, removeStaleFiles: false, items);
 
