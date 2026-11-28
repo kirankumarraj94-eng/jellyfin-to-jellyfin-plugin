@@ -21,6 +21,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<RemoteItemMappingStore>();
         serviceCollection.AddSingleton<RemoteItemResolver>();
 
+        serviceCollection.AddSingleton<RemoteHlsSessions>();
+        serviceCollection.AddHostedService(services => services.GetRequiredService<RemoteHlsSessions>());
         serviceCollection.AddScoped<PlaybackProbeActionFilter>();
 
         serviceCollection.Configure<MvcOptions>(options =>

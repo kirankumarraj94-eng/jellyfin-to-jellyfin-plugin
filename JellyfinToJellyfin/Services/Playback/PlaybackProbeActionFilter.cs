@@ -1,4 +1,9 @@
 using System.Text.Json;
+using JellyfinToJellyfin.Api;
+using MediaBrowser.Model.MediaInfo;
+using MediaBrowser.Model.Session;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
 using MediaBrowser.Controller.Devices;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -17,19 +22,22 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     private readonly IUserManager _userManager;
     private readonly RemoteItemResolver _resolver;
     private readonly IDeviceManager _deviceManager;
+    private readonly RemoteHlsSessions _hlsSessions;
 
     public PlaybackProbeActionFilter(
         ILogger<PlaybackProbeActionFilter> logger,
         ILibraryManager libraryManager,
         IUserManager userManager,
         RemoteItemResolver resolver,
-        IDeviceManager deviceManager)
+        IDeviceManager deviceManager,
+        RemoteHlsSessions hlsSessions)
     {
         _logger = logger;
         _libraryManager = libraryManager;
         _userManager = userManager;
         _resolver = resolver;
         _deviceManager = deviceManager;
+        _hlsSessions = hlsSessions;
     }
 
     public async Task OnActionExecutionAsync(
@@ -41,6 +49,18 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
             || context.ActionDescriptor is not ControllerActionDescriptor action)
         {
             await next().ConfigureAwait(false);
+            return;
+        }
+
+        if ((action.ControllerName == "Playstate" && action.ActionName == "ReportPlaybackStopped")
+            || (action.ControllerName == "HlsSegment" && action.ActionName == "StopEncodingProcess"))
+        {
+            var result = await next().ConfigureAwait(false);
+            if (result.Exception is null)
+            {
+                await StopRemoteEncodingAsync(context).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -260,7 +280,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
 
             case RemotePlaybackDecision.NegotiateRemote:
 
-                context.Result = await NegotiateAsync(context, action, dto, resolution, itemId).ConfigureAwait(false);
+                context.Result = await NegotiateAsync(context, action, dto, resolution, itemId, authenticatedUserId).ConfigureAwait(false);
                 return;
 
             case RemotePlaybackDecision.InvalidConfiguration:
@@ -272,7 +292,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     }
 
     private async Task<IActionResult> NegotiateAsync(
-        ActionExecutingContext context, ControllerActionDescriptor action, object? dto, RemoteItemResolution resolution, Guid itemId)
+        ActionExecutingContext context, ControllerActionDescriptor action, object? dto, RemoteItemResolution resolution, Guid itemId, Guid authenticatedUserId)
     {
         var cancellationToken = context.HttpContext.RequestAborted;
         try
@@ -285,9 +305,11 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
                 context.HttpContext.Response.Headers.CacheControl = "private, no-store";
                 context.HttpContext.Response.Headers["Referrer-Policy"] = "no-referrer";
                 var playback = await RemoteAdaptiveNegotiator.NegotiateWebAsync(
-                    resolution.Instance, resolution.Mapping!, itemId, request, cancellationToken).ConfigureAwait(false);
+                    resolution.Instance, resolution.Mapping!, itemId, request, cancellationToken,
+                    publishHls: delivery => PublishHls(context.HttpContext, authenticatedUserId, itemId,
+                        resolution.Instance.Id, delivery)).ConfigureAwait(false);
                 return playback is null
-                    ? PlaybackProblem(422, "Remote web playback requires a client profile and a compatible remote Direct Play source. Remote HLS delivery is unavailable.")
+                    ? PlaybackProblem(422, "Remote web playback requires a client profile and a compatible remote Direct Play or enabled HLS source.")
                     : new OkObjectResult(playback);
             }
 
@@ -318,6 +340,54 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         {
             return PlaybackProblem(502, "Remote playback negotiation failed.");
         }
+    }
+
+    private PlaybackInfoResponse? PublishHls(HttpContext context, Guid userId, Guid itemId,
+        string instanceId, RemoteHlsDelivery delivery)
+    {
+        // TLS termination must be recognized by Jellyfin. Plain HTTP is limited to loopback fixtures.
+        if (!context.Request.IsHttps
+            && !(context.Request.Host.Host is "localhost" or "127.0.0.1"
+                && context.Connection.RemoteIpAddress is { } address && System.Net.IPAddress.IsLoopback(address)))
+        {
+            return null;
+        }
+
+        var entry = _hlsSessions.Create(userId, itemId, instanceId, delivery);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var path = RemoteHlsController.RouteFor(entry.Id);
+        context.Response.Cookies.Append(RemoteHlsController.CookieName, entry.Cookie, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = context.Request.IsHttps,
+            SameSite = SameSiteMode.Strict,
+            Path = context.Request.PathBase + path,
+            Expires = DateTimeOffset.UtcNow.AddHours(8)
+        });
+        delivery.Source.Id = itemId.ToString("N");
+        delivery.Source.TranscodingUrl = QueryHelpers.AddQueryString(path, "PlaySessionId", entry.Id.ToString("N"));
+        return new PlaybackInfoResponse { PlaySessionId = entry.Id.ToString("N"), MediaSources = [delivery.Source] };
+    }
+
+    private Task StopRemoteEncodingAsync(ActionExecutingContext context)
+    {
+        if (!NativePlaybackIdentity.TryGetAuthenticatedUserId(context.HttpContext.User, out var userId))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (context.ActionArguments.TryGetValue("playbackStopInfo", out var body)
+            && body is PlaybackStopInfo report && Guid.TryParse(report.PlaySessionId, out var reportedId))
+        {
+            return _hlsSessions.StopAsync(reportedId, userId, report.ItemId);
+        }
+
+        return TryGetItemId(context.ActionArguments, "playSessionId", out var id)
+            ? _hlsSessions.StopAsync(id, userId) : Task.CompletedTask;
     }
 
     private JsonElement BuildPostedRequest(ActionExecutingContext context, object? dto)

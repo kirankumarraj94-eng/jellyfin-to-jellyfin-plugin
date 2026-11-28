@@ -1,5 +1,7 @@
 # RemoteAdaptive web Direct Play
 
+The follow-up [RemoteAdaptive HLS](REMOTE_ADAPTIVE_HLS.md) adds a separately enabled video HLS redirect path. This document describes the existing static Direct Play path.
+
 RemoteAdaptive can return authenticated original media to compatible Jellyfin Web 12.4 players when an administrator explicitly enables **Allow remote account token delivery to web clients** for a source. Use a dedicated non-administrator account authorized for onward sharing, with access limited to the intended remote libraries. The default remains off for new and existing sources.
 
 An enabled source can expose a reusable **account-wide** device access token to any Skylan user authorized to play one of its mirrored items. The browser can inspect the token, and other APIs and media permitted by that account can accept it. The plugin sets a private, no-store policy on PlaybackInfo. Browser DevTools, client exports and remote infrastructure can still record URL query strings. Keep them private and revoke the remote device session if necessary. Disabling the opt-in stops new delivery but does not revoke a token already issued. A later playback request can reauthenticate while the opt-in remains enabled and the saved credentials are valid.

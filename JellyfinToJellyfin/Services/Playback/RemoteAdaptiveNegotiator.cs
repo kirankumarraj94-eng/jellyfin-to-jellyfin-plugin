@@ -32,7 +32,8 @@ internal static class RemoteAdaptiveNegotiator
 
     internal static async Task<MediaBrowser.Model.MediaInfo.PlaybackInfoResponse?> NegotiateWebAsync(
         SourceInstance instance, RemoteItemMapping mapping, Guid itemId, JsonElement? request,
-        CancellationToken cancellationToken, HttpMessageHandler? handler = null)
+        CancellationToken cancellationToken, HttpMessageHandler? handler = null,
+        Func<RemoteHlsDelivery, MediaBrowser.Model.MediaInfo.PlaybackInfoResponse?>? publishHls = null)
     {
         if (!instance.AllowRemoteAccountTokenDelivery || instance.PlaybackMode != "RemoteAdaptive"
             || !instance.Enabled || request is null)
@@ -41,7 +42,14 @@ internal static class RemoteAdaptiveNegotiator
         }
 
         var (raw, token) = await RequestAsync(instance, mapping, request, cancellationToken, handler, verifyAccount: true).ConfigureAwait(false);
-        return RemoteWebDirectPlayback.Build(instance, mapping, itemId, request, raw, token);
+        var direct = RemoteWebDirectPlayback.Build(instance, mapping, itemId, request, raw, token);
+        if (direct is not null || publishHls is null || token is null)
+        {
+            return direct;
+        }
+
+        var hls = RemoteHlsDelivery.Create(instance, mapping, request.Value, raw, token);
+        return hls is null ? null : publishHls(hls);
     }
 
     private static async Task<(JsonElement Response, string? Token)> RequestAsync(

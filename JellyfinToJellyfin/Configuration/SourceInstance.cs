@@ -104,6 +104,8 @@ public class SourceInstance
 
     public bool AllowRemoteAccountTokenDelivery { get; set; }
 
+    public bool EnableRemoteHls { get; set; }
+
     public bool ProtectDirectBandwidth { get; set; }
 
     public bool RequireProxyLink { get; set; }

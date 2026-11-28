@@ -270,4 +270,4 @@ GPL-3.0 — see [LICENSE](LICENSE).
 
 ## Playback modes on the Skylan development branch
 
-Proxy is the default and sends media through the local server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive can deliver compatible original media to Jellyfin Web with the explicit per-source account-token opt-in. Remote remux and HLS remain unavailable. See [web Direct Play](docs/REMOTE_ADAPTIVE_WEB.md) and [legacy mirror migration](docs/TESTING_AND_DEPLOYMENT.md#legacy-mirrors).
+Proxy is the default and sends media through the local server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive can deliver compatible original media to Jellyfin Web with the explicit per-source account-token opt-in. An additional opt-in enables video HLS through a player-facing redirect. See [web Direct Play](docs/REMOTE_ADAPTIVE_WEB.md) and [remote HLS](docs/REMOTE_ADAPTIVE_HLS.md) and [legacy mirror migration](docs/TESTING_AND_DEPLOYMENT.md#legacy-mirrors).

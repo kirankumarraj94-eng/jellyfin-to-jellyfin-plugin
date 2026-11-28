@@ -43,3 +43,7 @@ Run `node tools/redirect-contract-check.mjs` for the loopback HTTP proof. It use
 ## RemoteAdaptive web Direct Play
 
 The experimental per-source opt-in, browser network procedure, credential exposure trade-off and rollback are in [RemoteAdaptive web Direct Play](REMOTE_ADAPTIVE_WEB.md).
+
+## RemoteAdaptive HLS
+
+See the [HLS compatibility matrix and rollout checks](REMOTE_ADAPTIVE_HLS.md). Leave the separate HLS opt-in disabled until an isolated browser confirms the remote origin already permits its requests.

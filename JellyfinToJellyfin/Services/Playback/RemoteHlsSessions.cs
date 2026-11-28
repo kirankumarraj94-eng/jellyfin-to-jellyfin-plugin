@@ -1,0 +1,91 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using JellyfinToJellyfin.Services.Remote;
+using Microsoft.Extensions.Hosting;
+
+namespace JellyfinToJellyfin.Services.Playback;
+
+public sealed class RemoteHlsSessions : BackgroundService
+{
+    private readonly ConcurrentDictionary<Guid, Entry> _sessions = new();
+    private readonly object _allocation = new();
+
+    internal sealed record Entry(Guid Id, Guid UserId, Guid ItemId, string InstanceId,
+        string Cookie, RemoteHlsDelivery Delivery, DateTimeOffset Expires, bool Activated = false)
+    {
+        public override string ToString() => $"HLS session {Id:N}";
+    }
+
+    internal Entry? Create(Guid userId, Guid itemId, string instanceId, RemoteHlsDelivery delivery)
+    {
+        lock (_allocation)
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var expired in _sessions.Values.Where(entry => !entry.Activated && entry.Expires <= now))
+            {
+                _sessions.TryRemove(new KeyValuePair<Guid, Entry>(expired.Id, expired));
+            }
+
+            if (_sessions.Count >= 128)
+            {
+                return null;
+            }
+
+            var entry = new Entry(Guid.NewGuid(), userId, itemId, instanceId,
+                Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), delivery, now.AddMinutes(2));
+            return _sessions.TryAdd(entry.Id, entry) ? entry : null;
+        }
+    }
+
+    internal Entry? Find(Guid id, string? cookie)
+        => _sessions.TryGetValue(id, out var entry) && entry.Expires > DateTimeOffset.UtcNow
+            && cookie is { Length: 64 }
+            && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(entry.Cookie), Encoding.ASCII.GetBytes(cookie))
+            ? entry : null;
+
+    internal bool Activate(Entry entry)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _sessions.TryGetValue(entry.Id, out var current)
+            && current.Expires > now
+            && (current.Activated || _sessions.TryUpdate(entry.Id,
+                current with { Activated = true, Expires = now.AddHours(8) }, current));
+    }
+
+    internal Task StopAsync(Guid id, Guid userId, Guid? itemId = null)
+        => _sessions.TryGetValue(id, out var entry) && entry.UserId == userId && (itemId is null || entry.ItemId == itemId)
+            ? RemoveAsync(entry) : Task.CompletedTask;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+        {
+            foreach (var entry in _sessions.Values.Where(entry => entry.Expires <= DateTimeOffset.UtcNow))
+            {
+                await RemoveAsync(entry).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task RemoveAsync(Entry entry)
+    {
+        if (!_sessions.TryRemove(new KeyValuePair<Guid, Entry>(entry.Id, entry)) || !entry.Activated)
+        {
+            return;
+        }
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var client = new RemoteJellyfinClient(entry.Delivery.BaseUrl, "", "");
+            await client.StopRemoteEncodingAsync(entry.Delivery.Token, entry.Delivery.DeviceId,
+                entry.Delivery.RemoteSessionId, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException)
+        {
+            // The remote server's idle transcoding cleanup remains available on failure.
+        }
+    }
+}

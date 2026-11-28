@@ -31,7 +31,7 @@ internal static class RemoteWebDirectPlayback
             return null;
         }
 
-        var remote = remoteResponse.Deserialize<PlaybackInfoResponse>(JsonOptions);
+        var remote = ReadResponse(remoteResponse);
         if (remote is null || remote.ErrorCode is not null || remote.MediaSources is null)
         {
             return null;
@@ -113,7 +113,10 @@ internal static class RemoteWebDirectPlayback
         return null;
     }
 
-    private static MediaStream CopyStream(MediaStream stream, string baseUrl, Guid remoteItemId, Guid sourceId, string token)
+    internal static PlaybackInfoResponse? ReadResponse(JsonElement response)
+        => response.Deserialize<PlaybackInfoResponse>(JsonOptions);
+
+    internal static MediaStream CopyStream(MediaStream stream, string baseUrl, Guid remoteItemId, Guid sourceId, string token)
     {
         var copy = new MediaStream
         {

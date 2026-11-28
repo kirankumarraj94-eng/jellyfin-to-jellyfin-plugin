@@ -328,12 +328,15 @@
                 html += '<div><label><input type="checkbox" data-field="AllowRemoteAccountTokenDelivery"'
                     + (instance.AllowRemoteAccountTokenDelivery ? ' checked' : '') + ' /> Allow remote account token delivery to web clients</label></div>';
                 html += '<div class="fieldDescription">RemoteAdaptive only. The token can grant access to other APIs and media permitted by the remote account. Enable only for an account authorized for onward media sharing.</div>';
+                html += '<div><label><input type="checkbox" data-field="EnableRemoteHls"'
+                    + (instance.EnableRemoteHls ? ' checked' : '') + ' /> Allow experimental remote HLS for Jellyfin Web</label></div>';
+                html += '<div class="fieldDescription">Requires token delivery and a same-origin Skylan Web client. The remote server must permit cross-origin HLS requests.</div>';
                 html += '<div><label><input type="checkbox" data-field="ProtectDirectBandwidth"'
                     + (instance.ProtectDirectBandwidth ? ' checked' : '') + ' /> Block Skylan relay for Direct playback</label></div>';
                 html += '<div><label><input type="checkbox" data-field="RequireProxyLink"'
                     + (instance.RequireProxyLink ? ' checked' : '') + ' /> Require a signed mirror link for Proxy playback</label></div>';
                 html += '<div class="fieldDescription">Protected Direct needs a supported client and independently authorized media. Switching either protection on requires a sync and library rescan.</div>';
-                html += '<div class="fieldDescription">Proxy relays original media through this server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive supports compatible web Direct Play when account-token delivery is enabled. Remote HLS and remux delivery are unavailable. Do not enter passwords or reusable access tokens in the template.</div>';
+                html += '<div class="fieldDescription">Proxy relays original media through this server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive supports compatible web Direct Play when account-token delivery is enabled. Remote HLS requires its separate opt-in. Do not enter passwords or reusable access tokens in the template.</div>';
 
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="DownloadImages"'
                     + (instance.DownloadImages ? ' checked' : '') + ' /><span>Download artwork</span></label></div>';
@@ -417,6 +420,7 @@
                         LocalServerUrl: cardField(card, 'LocalServerUrl').trim(),
                         PlaybackMode: cardField(card, 'PlaybackMode') || 'Proxy',
                         AllowRemoteAccountTokenDelivery: cardChecked(card, 'AllowRemoteAccountTokenDelivery'),
+                        EnableRemoteHls: cardChecked(card, 'EnableRemoteHls'),
                         ProtectDirectBandwidth: cardChecked(card, 'ProtectDirectBandwidth'),
                         RequireProxyLink: cardChecked(card, 'RequireProxyLink'),
                         DirectMediaUrlTemplate: cardField(card, 'DirectMediaUrlTemplate').trim(),

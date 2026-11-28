@@ -36,7 +36,7 @@ public sealed class RemoteJellyfinClient : IDisposable
     // Serializes logins so a burst of requests does not open one remote session per call.
     private static readonly SemaphoreSlim LoginLock = new(1, 1);
 
-    private static readonly string DeviceId = BuildDeviceId();
+    internal static readonly string DeviceId = BuildDeviceId();
 
     /// <summary>
     /// Shared client used to proxy media streams. Infinite timeout so long playback sessions are not cut off.
@@ -477,6 +477,16 @@ public sealed class RemoteJellyfinClient : IDisposable
         }
 
         return document.RootElement.Clone();
+    }
+
+    internal async Task StopRemoteEncodingAsync(string token, string deviceId, string sessionId, CancellationToken cancellationToken)
+    {
+        var url = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(BaseUrl + "/Videos/ActiveEncodings",
+            new Dictionary<string, string?> { ["DeviceId"] = deviceId, ["PlaySessionId"] = sessionId });
+        using var response = await SendOnceAsync(_http,
+            () => new HttpRequestMessage(HttpMethod.Delete, url), token,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
     }
 
     internal async Task<bool> IsNonAdministratorAccountAsync(CancellationToken cancellationToken)
