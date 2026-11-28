@@ -27,7 +27,7 @@ public sealed class RemoteItemMapping
             && MediaKind is "video" or "audio";
     }
 
-    private static bool IsValidInstanceId(string? value)
+    internal static bool IsValidInstanceId(string? value)
     {
         return !string.IsNullOrWhiteSpace(value)
             && value.Length <= 128

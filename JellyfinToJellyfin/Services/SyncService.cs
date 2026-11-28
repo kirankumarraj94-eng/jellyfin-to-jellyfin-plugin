@@ -190,7 +190,13 @@ public sealed class SyncService
                 return report;
             }
 
-            var directMode = instance.PlaybackMode == "Direct";
+            if (!RemoteItemMapping.IsValidInstanceId(instance.Id) || !RemoteJellyfinClient.IsValidServerUrl(instance.BaseUrl))
+            {
+                report.AddError("The source instance ID or remote URL is invalid.");
+                return report;
+            }
+
+            var directMode = instance.PlaybackMode == "Direct" && !instance.ProtectDirectBandwidth;
 
             var localBaseUrl = directMode
                 ? string.Empty
@@ -210,7 +216,7 @@ public sealed class SyncService
             }
 
             using var client = new RemoteJellyfinClient(
-                instance.BaseUrl, instance.Username, instance.Password, handler: null, allowRedirects: !adaptiveMode);
+                instance.BaseUrl, instance.Username, instance.Password, handler: null);
             List<RemoteLibrary> remoteLibraries;
             try
             {
@@ -277,7 +283,7 @@ public sealed class SyncService
         var libraryDir = GetLibraryDirectory(instance, mapping, remote);
         try
         {
-            Directory.CreateDirectory(libraryDir);
+            MirrorGenerator.CreateMirrorDirectory(libraryDir);
         }
         catch (Exception ex)
         {
@@ -315,7 +321,9 @@ public sealed class SyncService
             instance.DownloadImages, instance.RemoveStaleFiles,
             _logger, instance.PlaybackMode,
             instance.DirectMediaUrlTemplate,
-            remote.ItemId);
+            remote.ItemId,
+            instance.ProtectDirectBandwidth,
+            instance.RequireProxyLink ? instance.ProxyLinkKey : null);
         await generator.GenerateAsync(items, libraryDir, cancellationToken).ConfigureAwait(false);
 
         report.Warnings.AddRange(generator.Warnings);

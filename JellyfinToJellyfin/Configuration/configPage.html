@@ -325,6 +325,11 @@
                 html += '<option value="RemoteAdaptive"' + (instance.PlaybackMode === 'RemoteAdaptive' ? ' selected' : '') + '>RemoteAdaptive (playback unavailable)</option>';
                 html += '</select></div>';
                 html += textField('DirectMediaUrlTemplate', 'Direct media URL template', instance.DirectMediaUrlTemplate, 'https://media.example.com/{itemId}');
+                html += '<div><label><input type="checkbox" data-field="ProtectDirectBandwidth"'
+                    + (instance.ProtectDirectBandwidth ? ' checked' : '') + ' /> Block Skylan relay for Direct playback</label></div>';
+                html += '<div><label><input type="checkbox" data-field="RequireProxyLink"'
+                    + (instance.RequireProxyLink ? ' checked' : '') + ' /> Require a signed mirror link for Proxy playback</label></div>';
+                html += '<div class="fieldDescription">Protected Direct needs a supported client and independently authorized media. Switching either protection on requires a sync and library rescan.</div>';
                 html += '<div class="fieldDescription">Proxy relays original media through this server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive negotiates with the remote server, then blocks playback because stock Jellyfin cannot issue media-only credentials. Do not enter passwords or reusable access tokens in the template.</div>';
 
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="DownloadImages"'
@@ -408,6 +413,8 @@
                         BasePath: cardField(card, 'BasePath').trim(),
                         LocalServerUrl: cardField(card, 'LocalServerUrl').trim(),
                         PlaybackMode: cardField(card, 'PlaybackMode') || 'Proxy',
+                        ProtectDirectBandwidth: cardChecked(card, 'ProtectDirectBandwidth'),
+                        RequireProxyLink: cardChecked(card, 'RequireProxyLink'),
                         DirectMediaUrlTemplate: cardField(card, 'DirectMediaUrlTemplate').trim(),
                         Enabled: cardChecked(card, 'Enabled'),
                         DownloadImages: cardChecked(card, 'DownloadImages'),

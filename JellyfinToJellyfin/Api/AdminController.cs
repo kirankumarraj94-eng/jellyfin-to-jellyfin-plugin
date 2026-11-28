@@ -82,6 +82,12 @@ public sealed class AdminController : ControllerBase
         {
             instance.Id = string.IsNullOrWhiteSpace(instance.Id) ? Guid.NewGuid().ToString("N")[..8] : instance.Id.Trim();
             instance.Libraries ??= new List<LibraryMapping>();
+            if (!Services.Playback.RemoteItemMapping.IsValidInstanceId(instance.Id)
+                || configuration.Instances.Count(candidate =>
+                    string.Equals(candidate.Id?.Trim(), instance.Id, StringComparison.OrdinalIgnoreCase)) != 1)
+            {
+                return BadRequest("Instance IDs must be unique and contain only letters, digits, hyphens or underscores.");
+            }
 
             // Credentials: trim the user name but never the password (leading/trailing spaces are legitimate).
             instance.BaseUrl = (instance.BaseUrl ?? string.Empty).Trim();
@@ -97,6 +103,11 @@ public sealed class AdminController : ControllerBase
             if (!DirectPlaybackUrl.IsValidMode(instance.PlaybackMode))
             {
                 return BadRequest("Invalid playback mode.");
+            }
+
+            if (instance.BaseUrl.Length > 0 && !RemoteJellyfinClient.IsValidServerUrl(instance.BaseUrl))
+            {
+                return BadRequest("Remote URLs must be HTTP or HTTPS without credentials, query strings or fragments.");
             }
 
             if (instance.PlaybackMode == "RemoteAdaptive"
@@ -215,7 +226,7 @@ public sealed class AdminController : ControllerBase
             && instance.MatchesRemoteAccount(request.BaseUrl, request.Username));
         return new RemoteJellyfinClient(
             request.BaseUrl!, request.Username ?? string.Empty, request.Password ?? saved?.Password ?? string.Empty,
-            handler: null, allowRedirects: saved?.PlaybackMode != "RemoteAdaptive");
+            handler: null);
     }
 
     /// <summary>Lists the local (server side) libraries so a mapping can attach to them.</summary>

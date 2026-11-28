@@ -47,6 +47,9 @@ public sealed class MirrorGenerator
     // non-zero, so a transient remote error never turns into a partially deleted mirror.
     private int _itemFailures;
 
+    private readonly bool _protectDirectBandwidth;
+    private readonly string? _proxyLinkKey;
+
     private const int MaxDuplicateWarnings = 20;
 
     private static readonly string[] ManagedArtworkExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
@@ -54,11 +57,13 @@ public sealed class MirrorGenerator
     public MirrorGenerator(RemoteJellyfinClient client, string instanceId, string localBaseUrl, bool downloadImages, bool removeStaleFiles, ILogger logger,
         string playbackMode = "Proxy",
         string directMediaUrlTemplate = "",
-        string? remoteLibraryId = null)
+        string? remoteLibraryId = null, bool protectDirectBandwidth = false, string? proxyLinkKey = null)
     {
         _client = client;
         _instanceId = instanceId;
         _remoteLibraryId = remoteLibraryId;
+        _protectDirectBandwidth = protectDirectBandwidth;
+        _proxyLinkKey = proxyLinkKey;
         _localBaseUrl = RemoteJellyfinClient.NormalizeBaseUrl(localBaseUrl);
         _playbackMode = playbackMode;
         _directMediaUrlTemplate = directMediaUrlTemplate;
@@ -94,7 +99,7 @@ public sealed class MirrorGenerator
 
     public async Task GenerateAsync(IReadOnlyList<RemoteItem> items, string libraryDir, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(libraryDir);
+        CreateMirrorDirectory(libraryDir);
 
         var byId = items
             .Where(i => !string.IsNullOrEmpty(i.Id))
@@ -248,7 +253,7 @@ public sealed class MirrorGenerator
 
     private async Task WriteMovieAsync(RemoteItem item, string movieDir, CancellationToken ct)
     {
-        Directory.CreateDirectory(movieDir);
+        CreateMirrorDirectory(movieDir);
         var baseName = Path.GetFileName(movieDir);
         await WriteStrmAsync(Path.Combine(movieDir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         await WriteNfoAsync(Path.Combine(movieDir, baseName + ".nfo"), NfoBuilder.Movie(item), ct).ConfigureAwait(false);
@@ -260,7 +265,7 @@ public sealed class MirrorGenerator
 
     private async Task WriteSeriesAsync(RemoteItem item, string seriesDir, CancellationToken ct)
     {
-        Directory.CreateDirectory(seriesDir);
+        CreateMirrorDirectory(seriesDir);
         await WriteNfoAsync(Path.Combine(seriesDir, "tvshow.nfo"), NfoBuilder.TvShow(item), ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Primary", Path.Combine(seriesDir, "poster.jpg"), 600, ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Backdrop", Path.Combine(seriesDir, "fanart.jpg"), 1920, ct).ConfigureAwait(false);
@@ -270,7 +275,7 @@ public sealed class MirrorGenerator
 
     private async Task WriteSeasonAsync(RemoteItem item, string seasonDir, CancellationToken ct)
     {
-        Directory.CreateDirectory(seasonDir);
+        CreateMirrorDirectory(seasonDir);
         var number = item.IndexNumber ?? 0;
         await WriteNfoAsync(Path.Combine(seasonDir, "season.nfo"), NfoBuilder.Season(number, item.Name), ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Primary", Path.Combine(seasonDir, "folder.jpg"), 600, ct).ConfigureAwait(false);
@@ -279,7 +284,7 @@ public sealed class MirrorGenerator
 
     private async Task WriteEpisodeAsync(RemoteItem item, string dir, string? seriesName, CancellationToken ct)
     {
-        Directory.CreateDirectory(dir);
+        CreateMirrorDirectory(dir);
         var baseName = EpisodeBaseName(item, seriesName);
         await WriteStrmAsync(Path.Combine(dir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         var season = item.ParentIndexNumber ?? 0;
@@ -290,14 +295,14 @@ public sealed class MirrorGenerator
 
     private async Task WriteArtistAsync(RemoteItem item, string artistDir, CancellationToken ct)
     {
-        Directory.CreateDirectory(artistDir);
+        CreateMirrorDirectory(artistDir);
         await TryWriteImageAsync(item, "Primary", Path.Combine(artistDir, "folder.jpg"), 600, ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Backdrop", Path.Combine(artistDir, "backdrop.jpg"), 1920, ct).ConfigureAwait(false);
     }
 
     private async Task WriteAlbumAsync(RemoteItem item, string albumDir, CancellationToken ct)
     {
-        Directory.CreateDirectory(albumDir);
+        CreateMirrorDirectory(albumDir);
         await WriteNfoAsync(Path.Combine(albumDir, "album.nfo"), NfoBuilder.Album(item), ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Primary", Path.Combine(albumDir, "folder.jpg"), 600, ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Backdrop", Path.Combine(albumDir, "backdrop.jpg"), 1920, ct).ConfigureAwait(false);
@@ -305,7 +310,7 @@ public sealed class MirrorGenerator
 
     private async Task WriteTrackAsync(RemoteItem item, string dir, CancellationToken ct)
     {
-        Directory.CreateDirectory(dir);
+        CreateMirrorDirectory(dir);
         var title = PathSanitizer.Sanitize(item.Name, "Track");
         var baseName = item.IndexNumber is int n ? $"{n:00} - {title}" : title;
         await WriteStrmAsync(Path.Combine(dir, baseName + ".strm"), BuildUrl(item, "audio"), item, "audio", ct).ConfigureAwait(false);
@@ -313,7 +318,7 @@ public sealed class MirrorGenerator
 
     private async Task WriteGenericVideoAsync(RemoteItem item, string videoDir, CancellationToken ct)
     {
-        Directory.CreateDirectory(videoDir);
+        CreateMirrorDirectory(videoDir);
         var baseName = Path.GetFileName(videoDir);
         await WriteStrmAsync(Path.Combine(videoDir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         await WriteNfoAsync(Path.Combine(videoDir, baseName + ".nfo"), NfoBuilder.Movie(item), ct).ConfigureAwait(false);
@@ -323,12 +328,26 @@ public sealed class MirrorGenerator
 
     private async Task WriteMusicVideoAsync(RemoteItem item, string videoDir, CancellationToken ct)
     {
-        Directory.CreateDirectory(videoDir);
+        CreateMirrorDirectory(videoDir);
         var baseName = Path.GetFileName(videoDir);
         await WriteStrmAsync(Path.Combine(videoDir, baseName + ".strm"), BuildUrl(item, "video"), item, "video", ct).ConfigureAwait(false);
         await WriteNfoAsync(Path.Combine(videoDir, baseName + ".nfo"), NfoBuilder.MusicVideo(item), ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Primary", Path.Combine(videoDir, "poster.jpg"), 600, ct).ConfigureAwait(false);
         await TryWriteImageAsync(item, "Backdrop", Path.Combine(videoDir, "fanart.jpg"), 1920, ct).ConfigureAwait(false);
+    }
+
+    internal static void CreateMirrorDirectory(string path)
+    {
+        RejectSymbolicLink(path);
+        Directory.CreateDirectory(path);
+    }
+
+    private static void RejectSymbolicLink(string path)
+    {
+        if (Playback.RemoteItemResolver.ContainsSymbolicLink(path))
+        {
+            throw new IOException("Mirror paths must not cross a symbolic link or reparse point.");
+        }
     }
 
     private async Task WriteStrmAsync(
@@ -341,13 +360,15 @@ public sealed class MirrorGenerator
         var parent = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(parent))
         {
-            Directory.CreateDirectory(parent);
+            CreateMirrorDirectory(parent);
         }
 
         if (!ClaimPath(path))
         {
             return;
         }
+
+        RejectSymbolicLink(path);
 
         // Generate or repair persistent remote identity even
         // when the existing STRM content has not changed.
@@ -376,6 +397,7 @@ public sealed class MirrorGenerator
                     "Duplicate remote item mapping path.");
             }
 
+            RejectSymbolicLink(mappingPath);
             var existing = await _mappingStore
                 .ReadAsync(path, ct)
                 .ConfigureAwait(false);
@@ -407,7 +429,7 @@ public sealed class MirrorGenerator
         var parent = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(parent))
         {
-            Directory.CreateDirectory(parent);
+            CreateMirrorDirectory(parent);
         }
 
         if (!ClaimPath(path))
@@ -415,6 +437,7 @@ public sealed class MirrorGenerator
             return;
         }
 
+        RejectSymbolicLink(path);
         if (await ContentMatchesAsync(path, content, ct).ConfigureAwait(false))
         {
             return;
@@ -548,8 +571,10 @@ public sealed class MirrorGenerator
         List<string> files;
         try
         {
-            directories = Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories).ToList();
-            files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToList();
+            RejectSymbolicLink(root);
+            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            directories = Directory.EnumerateDirectories(root, "*", options).ToList();
+            files = Directory.EnumerateFiles(root, "*", options).ToList();
         }
         catch (Exception ex)
         {
@@ -676,9 +701,10 @@ public sealed class MirrorGenerator
                 var parent = Path.GetDirectoryName(targetPath);
                 if (!string.IsNullOrEmpty(parent))
                 {
-                    Directory.CreateDirectory(parent);
+                    CreateMirrorDirectory(parent);
                 }
 
+                RejectSymbolicLink(targetPath);
                 await File.WriteAllBytesAsync(targetPath, data, ct).ConfigureAwait(false);
                 ImagesWritten++;
             }
@@ -700,9 +726,10 @@ public sealed class MirrorGenerator
     private string BuildUrl(RemoteItem item, string kind)
         => _playbackMode switch
         {
+            "Direct" when _protectDirectBandwidth => $"{_localBaseUrl}/JellyfinToJellyfin/direct-unavailable",
             "Direct" => Configuration.DirectPlaybackUrl.Build(_directMediaUrlTemplate, item.Id!, kind),
             "RemoteAdaptive" => $"{_localBaseUrl}/JellyfinToJellyfin/adaptive-unavailable",
-            _ => $"{_localBaseUrl}/JellyfinToJellyfin/stream/{Uri.EscapeDataString(_instanceId)}/{Uri.EscapeDataString(item.Id!)}?k={kind}"
+            _ => $"{_localBaseUrl}/JellyfinToJellyfin/stream/{Uri.EscapeDataString(_instanceId)}/{Uri.EscapeDataString(item.Id!)}?k={kind}{Playback.ProxyMirrorLink.BuildQuery(_proxyLinkKey, _instanceId, item.Id!, kind)}"
         };
 
     private static IEnumerable<RemoteItem> GetChildren(ILookup<string, RemoteItem> children, RemoteItem item)

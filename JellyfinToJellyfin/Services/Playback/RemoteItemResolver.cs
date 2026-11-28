@@ -167,7 +167,7 @@ public sealed class RemoteItemResolver
         }
     }
 
-    internal static bool IsAdaptiveMirror(string? itemPath, PluginConfiguration configuration)
+    internal static bool IsAdaptiveMirror(string? itemPath, PluginConfiguration configuration, bool includeProtectedDirect = false)
     {
         if (string.IsNullOrEmpty(itemPath)
             || !Path.IsPathFullyQualified(itemPath)
@@ -177,7 +177,8 @@ public sealed class RemoteItemResolver
         }
 
         var fullPath = Path.GetFullPath(itemPath);
-        return configuration.Instances.Any(instance => instance.PlaybackMode == "RemoteAdaptive"
+        return configuration.Instances.Any(instance => (instance.PlaybackMode == "RemoteAdaptive"
+                || (includeProtectedDirect && instance.PlaybackMode == "Direct" && instance.ProtectDirectBandwidth))
             && instance.Libraries.Any(library => IsWithinDirectory(
                 fullPath, GetLibraryDirectory(configuration, instance, library))));
     }
@@ -223,7 +224,7 @@ public sealed class RemoteItemResolver
                 StringComparison.Ordinal);
     }
 
-    private static bool ContainsSymbolicLink(string path)
+    internal static bool ContainsSymbolicLink(string path)
     {
         var current = Path.GetFullPath(path);
 

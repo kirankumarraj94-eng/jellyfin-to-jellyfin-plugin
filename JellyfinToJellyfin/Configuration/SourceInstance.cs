@@ -86,6 +86,13 @@ public class SourceInstance
     /// </summary>
     public string DirectMediaUrlTemplate { get; set; } = string.Empty;
 
+    public bool ProtectDirectBandwidth { get; set; }
+
+    public bool RequireProxyLink { get; set; }
+
+    [JsonIgnore]
+    public string ProxyLinkKey { get; set; } = string.Empty;
+
     /// <summary>
     /// Gets or sets a value indicating whether posters/backdrops/artwork are downloaded from the remote.
     /// </summary>

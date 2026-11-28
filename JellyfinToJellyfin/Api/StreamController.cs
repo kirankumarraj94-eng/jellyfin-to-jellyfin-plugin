@@ -21,7 +21,7 @@ namespace JellyfinToJellyfin.Api;
 [Route("JellyfinToJellyfin")]
 public sealed class StreamController : ControllerBase
 {
-    private static readonly string[] ForwardedResponseHeaders = { "Accept-Ranges", "Cache-Control", "ETag", "Last-Modified", "Content-Disposition" };
+    private static readonly string[] ForwardedResponseHeaders = { "Accept-Ranges", "ETag", "Last-Modified", "Content-Disposition" };
 
     // Accept-Encoding is intentionally not forwarded: the proxy does not decompress upstream bodies, so
     // asking the remote for gzip/br would hand compressed bytes to the player without a Content-Encoding header.
@@ -60,6 +60,25 @@ public sealed class StreamController : ControllerBase
                 "Proxy streaming is disabled for this instance.");
         }
 
+        if (!RemoteJellyfinClient.IsValidServerUrl(instance.BaseUrl))
+        {
+            return StatusCode(503, "The Proxy source URL is invalid.");
+        }
+
+        var kind = RemoteJellyfinClient.IsAudioKind(k) ? "audio" : "video";
+        if ((!Guid.TryParseExact(itemId, "N", out var remoteId)
+            && !Guid.TryParseExact(itemId, "D", out remoteId)) || remoteId == Guid.Empty)
+        {
+            return BadRequest("Invalid remote item ID.");
+        }
+
+        if (instance.RequireProxyLink && !Services.Playback.ProxyMirrorLink.IsValid(
+                instance.ProxyLinkKey, instance.Id, itemId, kind, Request.Query["j2jLink"].ToString()))
+        {
+            return StatusCode(403, "A valid Proxy mirror link is required.");
+        }
+
+        Response.Headers.CacheControl = "private, no-store";
         var targetUrl = RemoteJellyfinClient.BuildStreamUrl(instance.BaseUrl, itemId, k);
         using var client = new RemoteJellyfinClient(instance.BaseUrl, instance.Username, instance.Password);
 
@@ -100,7 +119,9 @@ public sealed class StreamController : ControllerBase
             {
                 var status = (int)upstream.StatusCode;
                 _logger.LogDebug("Upstream returned {Status} for item {ItemId} of instance {Instance}", status, itemId, instanceId);
-                return StatusCode(status);
+                return status is >= 300 and < 400 && status != 304
+                    ? StatusCode(502, "The remote stream redirected. Configure the final server URL.")
+                    : StatusCode(status);
             }
 
             Response.StatusCode = (int)upstream.StatusCode;
@@ -141,6 +162,11 @@ public sealed class StreamController : ControllerBase
 
         return new EmptyResult();
     }
+
+    [HttpGet("direct-unavailable")]
+    [HttpHead("direct-unavailable")]
+    public IActionResult GetDirectPlaceholder()
+        => StatusCode(503, "This Direct mirror requires client-side playback.");
 
     [HttpGet("adaptive-unavailable")]
     [HttpHead("adaptive-unavailable")]

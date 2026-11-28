@@ -55,11 +55,11 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         }
 
         var nativeItem = _libraryManager.GetItemById(itemId);
-        var adaptive = RemoteItemResolver.IsAdaptiveMirror(nativeItem?.Path, configuration);
+        var protectedMirror = RemoteItemResolver.IsAdaptiveMirror(nativeItem?.Path, configuration, includeProtectedDirect: true);
         if (isMediaDelivery
-            && (adaptive
+            && (protectedMirror
                 || (TryGetMediaSourceId(context, out var sourceId)
-                    && RemoteItemResolver.IsAdaptiveMirror(_libraryManager.GetItemById(sourceId)?.Path, configuration))))
+                    && RemoteItemResolver.IsAdaptiveMirror(_libraryManager.GetItemById(sourceId)?.Path, configuration, includeProtectedDirect: true))))
         {
             context.Result = new StatusCodeResult(503);
             return;
@@ -73,7 +73,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
 
         var resolution = await _resolver.ResolveAsync(
             nativeItem?.Path, configuration, context.HttpContext.RequestAborted).ConfigureAwait(false);
-        if (!adaptive && resolution.Status == RemoteItemResolutionStatus.NotManaged
+        if (!protectedMirror && resolution.Status == RemoteItemResolutionStatus.NotManaged
             && !ExternalHlsExperiment.IsEnabled)
         {
             await next().ConfigureAwait(false);
@@ -180,7 +180,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         // Phase 9D: restricted external HLS experiment.
         // Native identity, visibility and playback access
         // have already been validated above.
-        if (!adaptive && ExternalHlsExperiment.IsTarget(
+        if (!protectedMirror && ExternalHlsExperiment.IsTarget(
                 itemId,
                 authenticatedUserId,
                 effectiveUserId))
@@ -190,6 +190,27 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
 
             context.Result = new OkObjectResult(
                 ExternalHlsExperiment.Build(itemId));
+
+            return;
+        }
+
+        if (resolution is { Status: RemoteItemResolutionStatus.Resolved, Instance: { PlaybackMode: "Direct", ProtectDirectBandwidth: true } direct })
+        {
+            try
+            {
+                var preferences = action.ActionName == "GetPostedPlaybackInfo"
+                    ? BuildPostedRequest(context, dto)
+                    : (JsonElement?)null;
+                var response = ProtectedDirectPlayback.Build(itemId, item.RunTimeTicks,
+                    direct.DirectMediaUrlTemplate, resolution.Mapping!, preferences);
+                context.Result = response is null
+                    ? PlaybackProblem(422, "Protected Direct needs a supported file extension and a client that can play the external URL without server-side track conversion.")
+                    : new OkObjectResult(response);
+            }
+            catch (ArgumentException)
+            {
+                context.Result = PlaybackProblem(422, "The Direct URL or playback preferences are invalid.");
+            }
 
             return;
         }

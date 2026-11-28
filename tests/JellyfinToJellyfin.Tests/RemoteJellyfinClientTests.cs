@@ -404,6 +404,20 @@ public sealed class RemoteJellyfinClientTests
         }
     }
 
+    [Fact]
+    public async Task ChangedPasswordCannotReuseThePreviousRemoteToken()
+    {
+        const string url = "https://password-rotation.test";
+        using var oldHandler = new FakeHandler().EnqueueLogin("old-token");
+        using var newHandler = new FakeHandler().EnqueueLogin("new-token");
+        using var previous = new RemoteJellyfinClient(url, "mirror", "old", oldHandler);
+        using var updated = new RemoteJellyfinClient(url, "mirror", "new", newHandler);
+
+        Assert.Equal("old-token", await previous.GetAccessTokenAsync(CancellationToken.None));
+        Assert.Equal("new-token", await updated.GetAccessTokenAsync(CancellationToken.None));
+        Assert.Single(newHandler.Requests);
+    }
+
     private sealed class FakeHandler : HttpMessageHandler
     {
         private readonly Queue<Func<HttpRequestMessage, HttpResponseMessage>> _responses = new();

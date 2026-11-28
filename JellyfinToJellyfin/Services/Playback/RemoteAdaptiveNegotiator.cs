@@ -26,7 +26,7 @@ internal static class RemoteAdaptiveNegotiator
         }
 
         using var client = new RemoteJellyfinClient(
-            instance.BaseUrl, instance.Username, instance.Password, handler, allowRedirects: false);
+            instance.BaseUrl, instance.Username, instance.Password, handler);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
 

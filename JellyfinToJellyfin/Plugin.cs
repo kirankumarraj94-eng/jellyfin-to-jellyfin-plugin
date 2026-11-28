@@ -43,6 +43,16 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         {
             foreach (var instance in updated.Instances ?? [])
             {
+                var existingSource = Configuration.Instances.FirstOrDefault(existing =>
+                    string.Equals(existing.Id, instance.Id, StringComparison.OrdinalIgnoreCase));
+                if (instance.RequireProxyLink)
+                {
+                    instance.ProxyLinkKey = existingSource is { ProxyLinkKey.Length: 64 }
+                        && existingSource.MatchesRemoteAccount(instance.BaseUrl, instance.Username)
+                        ? existingSource.ProxyLinkKey
+                        : Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                }
+
                 if (!instance.HasPasswordInput && string.IsNullOrEmpty(instance.Password))
                 {
                     var previous = Configuration.Instances.FirstOrDefault(existing =>

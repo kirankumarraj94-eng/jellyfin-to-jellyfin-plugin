@@ -16,7 +16,7 @@ namespace JellyfinToJellyfin.Services.Remote;
 /// <summary>
 /// HTTP client for a remote Jellyfin instance.
 /// Authenticates by logging in as a regular user (POST /Users/AuthenticateByName): the session token is
-/// cached per (base URL, user), shared by the sync and the stream proxy, and refreshed on 401.
+/// cached per (base URL, user, password fingerprint), shared by the sync and the stream proxy, and refreshed on 401.
 /// Credentials never leave this client: they are not written to .strm files nor exposed by the plugin API.
 /// </summary>
 public sealed class RemoteJellyfinClient : IDisposable
@@ -29,9 +29,9 @@ public sealed class RemoteJellyfinClient : IDisposable
         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
     };
 
-    // Session tokens obtained from /Users/AuthenticateByName, keyed by "baseUrl|username" so that the
+    // Session tokens obtained from /Users/AuthenticateByName, keyed by remote account credentials so that the
     // stream proxy and the sync service share a single session per remote account. Memory only.
-    private static readonly ConcurrentDictionary<string, string> TokenCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(string Url, string User, string PasswordFingerprint), string> TokenCache = new();
 
     // Serializes logins so a burst of requests does not open one remote session per call.
     private static readonly SemaphoreSlim LoginLock = new(1, 1);
@@ -44,7 +44,7 @@ public sealed class RemoteJellyfinClient : IDisposable
     public static readonly HttpClient ProxyClient = new(new SocketsHttpHandler
     {
         AutomaticDecompression = DecompressionMethods.None,
-        AllowAutoRedirect = true,
+        AllowAutoRedirect = false,
         UseCookies = false
     })
     {
@@ -54,7 +54,7 @@ public sealed class RemoteJellyfinClient : IDisposable
     private readonly HttpClient _http;
     private readonly string _username;
     private readonly string _password;
-    private readonly string _tokenCacheKey;
+    private readonly (string Url, string User, string PasswordFingerprint) _tokenCacheKey;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RemoteJellyfinClient"/> class that logs in with the given
@@ -76,20 +76,24 @@ public sealed class RemoteJellyfinClient : IDisposable
     /// <param name="username">Remote user name.</param>
     /// <param name="password">Remote password.</param>
     /// <param name="handler">Message handler to use instead of a socket handler.</param>
-    /// <param name="allowRedirects">Whether the default metadata handler follows redirects.</param>
-    public RemoteJellyfinClient(string baseUrl, string username, string password, HttpMessageHandler? handler, bool allowRedirects = true)
+    public RemoteJellyfinClient(string baseUrl, string username, string password, HttpMessageHandler? handler)
     {
         BaseUrl = NormalizeBaseUrl(baseUrl);
         _username = (username ?? string.Empty).Trim();
         _password = password ?? string.Empty;
-        _tokenCacheKey = BaseUrl + "|" + _username;
+        _tokenCacheKey = (BaseUrl, _username, Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(_password))));
+        if (BaseUrl.Length > 0 && !IsValidServerUrl(BaseUrl))
+        {
+            throw new ArgumentException("Remote Jellyfin requires a valid HTTP or HTTPS server URL.", nameof(baseUrl));
+        }
 
         _http = handler is null
             ? new HttpClient(new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.None,
                 UseCookies = false,
-                AllowAutoRedirect = allowRedirects
+                AllowAutoRedirect = false
             })
             {
                 Timeout = TimeSpan.FromSeconds(100)
@@ -125,6 +129,13 @@ public sealed class RemoteJellyfinClient : IDisposable
     /// <returns>The normalised URL.</returns>
     public static string NormalizeBaseUrl(string? url)
         => string.IsNullOrWhiteSpace(url) ? string.Empty : url!.Trim().TrimEnd('/');
+
+    internal static bool IsValidServerUrl(string? url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.Scheme is ("http" or "https")
+            && uri.Host.Length != 0
+            && uri.UserInfo.Length == 0
+            && !url!.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '\\' or '?' or '#');
 
     /// <summary>Returns true when the stream kind refers to audio.</summary>
     /// <param name="kind">Stream kind.</param>
@@ -268,7 +279,7 @@ public sealed class RemoteJellyfinClient : IDisposable
         }
 
         response.Dispose();
-        InvalidateAccessToken();
+        TokenCache.TryRemove(new KeyValuePair<(string Url, string User, string PasswordFingerprint), string>(_tokenCacheKey, token));
         token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
         return await SendOnceAsync(httpClient, requestFactory, token, completionOption, cancellationToken).ConfigureAwait(false);
     }
