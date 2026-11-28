@@ -23,4 +23,11 @@
 
 
 
+
+  <!-- Jellyfin runtime assemblies required by standalone tests. -->
+  <ItemGroup>
+    <PackageReference Include="Jellyfin.Model"
+                      Version="10.11.6" />
+  </ItemGroup>
+
 </Project>
