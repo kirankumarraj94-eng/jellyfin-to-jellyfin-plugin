@@ -90,6 +90,8 @@
                     Password: '',
                     BasePath: '',
                     LocalServerUrl: '',
+                    PlaybackMode: 'Proxy',
+                    DirectMediaUrlTemplate: '',
                     Enabled: true,
                     DownloadImages: true,
                     RemoveStaleFiles: false,
@@ -124,6 +126,8 @@
                     instance.Libraries = instance.Libraries || [];
                     instance.Username = instance.Username || '';
                     instance.Password = instance.Password || '';
+                    instance.PlaybackMode = instance.PlaybackMode || 'Proxy';
+                    instance.DirectMediaUrlTemplate = instance.DirectMediaUrlTemplate || '';
                     instance.DownloadImages = !!instance.DownloadImages;
                     instance.RemoveStaleFiles = !!instance.RemoveStaleFiles;
                 });
@@ -313,6 +317,15 @@
                     + 'libraries you want to mirror.</div>';
                 html += textField('BasePath', 'Output folder (optional)', instance.BasePath, 'uses the global base folder');
                 html += textField('LocalServerUrl', 'Local server URL for .strm (optional)', instance.LocalServerUrl, 'auto-detected');
+                html += '<div class="inputContainer">';
+                html += '<label class="inputLabel inputLabelUnfocused">Playback mode (experimental configuration)</label>';
+                html += '<select is="emby-select" data-field="PlaybackMode">';
+                html += '<option value="Proxy"' + (instance.PlaybackMode !== 'Direct' ? ' selected' : '') + '>Proxy streaming</option>';
+                html += '<option value="Direct"' + (instance.PlaybackMode === 'Direct' ? ' selected' : '') + '>Direct remote streaming</option>';
+                html += '</select></div>';
+                html += textField('DirectMediaUrlTemplate', 'Direct media URL template', instance.DirectMediaUrlTemplate, 'https://media.example.com/{itemId}');
+                html += '<div class="fieldDescription">Experimental settings only. Direct playback is not implemented yet. Do not enter passwords or reusable access tokens.</div>';
+
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="DownloadImages"'
                     + (instance.DownloadImages ? ' checked' : '') + ' /><span>Download artwork</span></label></div>';
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="RemoveStaleFiles"'
@@ -393,6 +406,8 @@
                         Password: cardField(card, 'Password'),
                         BasePath: cardField(card, 'BasePath').trim(),
                         LocalServerUrl: cardField(card, 'LocalServerUrl').trim(),
+                        PlaybackMode: cardField(card, 'PlaybackMode') || 'Proxy',
+                        DirectMediaUrlTemplate: cardField(card, 'DirectMediaUrlTemplate').trim(),
                         Enabled: cardChecked(card, 'Enabled'),
                         DownloadImages: cardChecked(card, 'DownloadImages'),
                         RemoveStaleFiles: cardChecked(card, 'RemoveStaleFiles'),

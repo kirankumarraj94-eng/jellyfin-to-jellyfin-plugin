@@ -52,6 +52,16 @@ public class SourceInstance
     public string LocalServerUrl { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the playback mode: Proxy or Direct.
+    /// </summary>
+    public string PlaybackMode { get; set; } = "Proxy";
+
+    /// <summary>
+    /// Gets or sets the authorized external media URL template.
+    /// </summary>
+    public string DirectMediaUrlTemplate { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets a value indicating whether posters/backdrops/artwork are downloaded from the remote.
     /// </summary>
     public bool DownloadImages { get; set; } = true;
