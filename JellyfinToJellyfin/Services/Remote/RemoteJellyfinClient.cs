@@ -402,6 +402,73 @@ public sealed class RemoteJellyfinClient : IDisposable
         return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Requests playback negotiation from the remote Jellyfin server.
+    /// This method retrieves playback information only and does not
+    /// download or proxy media content.
+    /// </summary>
+    /// <param name="itemId">Remote Jellyfin item identifier.</param>
+    /// <param name="playbackRequest">Remote playback request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The remote playback negotiation response.</returns>
+    public async Task<JsonElement> GetPlaybackInfoAsync(
+        string itemId,
+        JsonElement playbackRequest,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(itemId, out var remoteItemId)
+            || remoteItemId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "A valid remote item identifier is required.",
+                nameof(itemId));
+        }
+
+        if (playbackRequest.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException(
+                "Playback request must be a JSON object.",
+                nameof(playbackRequest));
+        }
+
+        var url = "/Items/"
+            + remoteItemId.ToString("N")
+            + "/PlaybackInfo";
+
+        var payload = playbackRequest.GetRawText();
+
+        using var response = await SendAsync(
+            _http,
+            () => new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(
+                    payload,
+                    Encoding.UTF8,
+                    "application/json")
+            },
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken).ConfigureAwait(false);
+
+        response.EnsureSuccessStatusCode();
+
+        await using var stream = await response.Content
+            .ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        using var document = await JsonDocument.ParseAsync(
+            stream,
+            cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException(
+                "Invalid remote playback information response.");
+        }
+
+        return document.RootElement.Clone();
+    }
+
     private async Task<T?> GetAsync<T>(string relativeUrl, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(_http, () => new HttpRequestMessage(HttpMethod.Get, relativeUrl), HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
