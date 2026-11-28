@@ -154,6 +154,23 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
             return;
         }
 
+        // Phase 9D: restricted external HLS experiment.
+        // Native identity, visibility and playback access
+        // have already been validated above.
+        if (ExternalHlsExperiment.IsTarget(
+                itemId,
+                authenticatedUserId,
+                effectiveUserId))
+        {
+            _logger.LogInformation(
+                "[J2J-HLS-EXPERIMENT] Returning external playback source.");
+
+            context.Result = new OkObjectResult(
+                ExternalHlsExperiment.Build(itemId));
+
+            return;
+        }
+
         var configuration = Plugin.Instance?.Configuration;
 
         if (configuration is null)
