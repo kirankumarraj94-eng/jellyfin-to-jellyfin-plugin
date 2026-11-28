@@ -18,6 +18,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         // Phase 7C: diagnostic playback interception.
+        serviceCollection.AddSingleton<RemoteItemMappingStore>();
+        serviceCollection.AddSingleton<RemoteItemResolver>();
+
         serviceCollection.AddScoped<PlaybackProbeActionFilter>();
 
         serviceCollection.Configure<MvcOptions>(options =>
