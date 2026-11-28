@@ -31,7 +31,21 @@ public class SourceInstance
     /// Use a dedicated account without administrator rights: the plugin only needs read access to the
     /// libraries it mirrors. The resulting session token is kept in memory only.
     /// </summary>
+    [JsonIgnore]
     public string Username { get; set; } = string.Empty;
+
+    [XmlIgnore]
+    [JsonPropertyName("Username")]
+    public string? UsernameInput
+    {
+        set
+        {
+            Username = value ?? string.Empty;
+            HasUsernameInput = true;
+        }
+    }
+
+    internal bool HasUsernameInput { get; private set; }
 
     /// <summary>
     /// Gets or sets the password for <see cref="Username"/>. It is stored in the plugin configuration and
@@ -54,12 +68,14 @@ public class SourceInstance
 
     internal bool HasPasswordInput { get; private set; }
 
-    internal bool MatchesRemoteAccount(string? baseUrl, string? username)
+    internal bool MatchesRemoteUrl(string? baseUrl)
         => string.Equals(
             Services.Remote.RemoteJellyfinClient.NormalizeBaseUrl(BaseUrl),
             Services.Remote.RemoteJellyfinClient.NormalizeBaseUrl(baseUrl),
-            StringComparison.Ordinal)
-            && string.Equals(Username.Trim(), username?.Trim(), StringComparison.Ordinal);
+            StringComparison.Ordinal);
+
+    internal bool MatchesRemoteAccount(string? baseUrl, string? username)
+        => MatchesRemoteUrl(baseUrl) && string.Equals(Username.Trim(), username?.Trim(), StringComparison.Ordinal);
 
     /// <summary>
     /// Gets or sets the output base path for this instance. When empty, "{DefaultBasePath}/{Id}" is used.
@@ -85,6 +101,8 @@ public class SourceInstance
     /// Gets or sets the authorized external media URL template.
     /// </summary>
     public string DirectMediaUrlTemplate { get; set; } = string.Empty;
+
+    public bool AllowRemoteAccountTokenDelivery { get; set; }
 
     public bool ProtectDirectBandwidth { get; set; }
 

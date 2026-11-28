@@ -12,13 +12,16 @@ public sealed class ConfigurationCredentialsTests
     public void PasswordIsWriteOnlyInJson(bool webDefaults)
     {
         var options = new JsonSerializerOptions(webDefaults ? JsonSerializerDefaults.Web : JsonSerializerDefaults.General);
-        var supplied = JsonSerializer.Deserialize<SourceInstance>("""{"Password":"offline-fixture"}""", options)!;
+        var supplied = JsonSerializer.Deserialize<SourceInstance>("""{"Username":"fixture-user","Password":"offline-fixture"}""", options)!;
         Assert.True(supplied.HasPasswordInput);
+        Assert.True(supplied.HasUsernameInput);
+        Assert.Equal("fixture-user", supplied.Username);
         Assert.Equal("offline-fixture", supplied.Password);
 
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(supplied, options));
         Assert.DoesNotContain(json.RootElement.EnumerateObject(), property =>
-            property.Name.Equals("password", StringComparison.OrdinalIgnoreCase));
+            property.Name.Equals("password", StringComparison.OrdinalIgnoreCase)
+            || property.Name.Equals("username", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

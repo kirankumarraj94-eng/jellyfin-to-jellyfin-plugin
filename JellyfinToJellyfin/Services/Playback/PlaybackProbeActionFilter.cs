@@ -260,7 +260,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
 
             case RemotePlaybackDecision.NegotiateRemote:
 
-                context.Result = await NegotiateAsync(context, action, dto, resolution).ConfigureAwait(false);
+                context.Result = await NegotiateAsync(context, action, dto, resolution, itemId).ConfigureAwait(false);
                 return;
 
             case RemotePlaybackDecision.InvalidConfiguration:
@@ -272,7 +272,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     }
 
     private async Task<IActionResult> NegotiateAsync(
-        ActionExecutingContext context, ControllerActionDescriptor action, object? dto, RemoteItemResolution resolution)
+        ActionExecutingContext context, ControllerActionDescriptor action, object? dto, RemoteItemResolution resolution, Guid itemId)
     {
         var cancellationToken = context.HttpContext.RequestAborted;
         try
@@ -280,6 +280,17 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
             var request = action.ActionName == "GetPlaybackInfo"
                 ? (JsonElement?)null
                 : BuildPostedRequest(context, dto);
+            if (resolution.Instance!.AllowRemoteAccountTokenDelivery)
+            {
+                context.HttpContext.Response.Headers.CacheControl = "private, no-store";
+                context.HttpContext.Response.Headers["Referrer-Policy"] = "no-referrer";
+                var playback = await RemoteAdaptiveNegotiator.NegotiateWebAsync(
+                    resolution.Instance, resolution.Mapping!, itemId, request, cancellationToken).ConfigureAwait(false);
+                return playback is null
+                    ? PlaybackProblem(422, "Remote web playback requires a client profile and a compatible remote Direct Play source. Remote HLS delivery is unavailable.")
+                    : new OkObjectResult(playback);
+            }
+
             var method = await RemoteAdaptiveNegotiator.NegotiateAsync(
                 resolution.Instance!, resolution.Mapping!, request, cancellationToken).ConfigureAwait(false);
             return PlaybackProblem(503, method == RemotePlaybackMethod.Unavailable

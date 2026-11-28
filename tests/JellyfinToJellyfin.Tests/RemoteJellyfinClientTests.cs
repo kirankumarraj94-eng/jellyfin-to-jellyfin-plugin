@@ -103,7 +103,7 @@ public sealed class RemoteJellyfinClientTests
     }
 
     [Fact]
-    public async Task LoginFailureReportsTheStatusAndTheUser()
+    public async Task LoginFailureReportsStatusWithoutAccountCredentials()
     {
         using var handler = new FakeHandler()
             .EnqueueStatus(HttpStatusCode.Unauthorized);
@@ -112,7 +112,8 @@ public sealed class RemoteJellyfinClientTests
 
         var error = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetServerInfoAsync(CancellationToken.None));
         Assert.Equal(HttpStatusCode.Unauthorized, error.StatusCode);
-        Assert.Contains("mirror", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("mirror", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("wrong", error.Message, StringComparison.Ordinal);
         Assert.Contains("HTTP 401", error.Message, StringComparison.Ordinal);
     }
 
@@ -416,6 +417,36 @@ public sealed class RemoteJellyfinClientTests
         Assert.Equal("old-token", await previous.GetAccessTokenAsync(CancellationToken.None));
         Assert.Equal("new-token", await updated.GetAccessTokenAsync(CancellationToken.None));
         Assert.Single(newHandler.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WebNegotiationUsesRefreshedTokenAndChecksAccountPolicy(bool administrator)
+    {
+        var instance = RemoteWebDirectPlaybackTests.NewInstance();
+        instance.BaseUrl = $"https://remote-web-refresh-{administrator}.test/jellyfin";
+        using var handler = new FakeHandler().EnqueueLogin("expired-token")
+            .EnqueueStatus(HttpStatusCode.Unauthorized).EnqueueLogin("refreshed-token")
+            .EnqueueJson(RemoteWebDirectPlaybackTests.Response)
+            .EnqueueJson(administrator
+                ? """{"Name":"private-account","Policy":{"IsAdministrator":true,"IsDisabled":false}}"""
+                : """{"Name":"private-account","Policy":{"IsAdministrator":false,"IsDisabled":false}}""");
+        var result = await RemoteAdaptiveNegotiator.NegotiateWebAsync(instance, RemoteWebDirectPlaybackTests.Mapping,
+            Guid.NewGuid(), RemoteWebDirectPlaybackTests.Request("""{"DeviceProfile":{},"StartTimeTicks":1200000}"""),
+            CancellationToken.None, handler);
+
+        Assert.Equal("/jellyfin/Users/Me", handler.Requests[4].Path);
+        Assert.Equal("refreshed-token", handler.Requests[4].Token);
+        if (administrator)
+        {
+            Assert.Null(result);
+        }
+        else
+        {
+            Assert.NotNull(result);
+            Assert.Contains("ApiKey=refreshed-token", Assert.Single(result.MediaSources).Path, StringComparison.Ordinal);
+        }
     }
 
     private sealed class FakeHandler : HttpMessageHandler

@@ -20,25 +20,51 @@ internal static class RemoteAdaptiveNegotiator
         CancellationToken cancellationToken,
         HttpMessageHandler? handler = null)
     {
-        if (!IsValidBaseUrl(instance.BaseUrl) || string.IsNullOrWhiteSpace(instance.Username))
-        {
-            throw new InvalidOperationException("RemoteAdaptive requires a configured HTTPS server and remote user.");
-        }
-
-        using var client = new RemoteJellyfinClient(
-            instance.BaseUrl, instance.Username, instance.Password, handler);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(15));
-
-        // With no UserId override, Jellyfin uses the identity of the authenticated remote account.
-        var response = RemotePlaybackResponseParser.Parse(
-            await client.GetPlaybackInfoAsync(mapping.RemoteItemId, request, timeout.Token).ConfigureAwait(false));
+        var (raw, _) = await RequestAsync(instance, mapping, request, cancellationToken, handler).ConfigureAwait(false);
+        var response = RemotePlaybackResponseParser.Parse(raw);
 
         return RemotePlaybackSelector.Select(
             response,
             IsAllowed(request, "EnableDirectPlay"),
             IsAllowed(request, "EnableDirectStream"),
             IsAllowed(request, "EnableTranscoding")).Method;
+    }
+
+    internal static async Task<MediaBrowser.Model.MediaInfo.PlaybackInfoResponse?> NegotiateWebAsync(
+        SourceInstance instance, RemoteItemMapping mapping, Guid itemId, JsonElement? request,
+        CancellationToken cancellationToken, HttpMessageHandler? handler = null)
+    {
+        if (!instance.AllowRemoteAccountTokenDelivery || instance.PlaybackMode != "RemoteAdaptive"
+            || !instance.Enabled || request is null)
+        {
+            return null;
+        }
+
+        var (raw, token) = await RequestAsync(instance, mapping, request, cancellationToken, handler, verifyAccount: true).ConfigureAwait(false);
+        return RemoteWebDirectPlayback.Build(instance, mapping, itemId, request, raw, token);
+    }
+
+    private static async Task<(JsonElement Response, string? Token)> RequestAsync(
+        SourceInstance instance, RemoteItemMapping mapping, JsonElement? request,
+        CancellationToken cancellationToken, HttpMessageHandler? handler, bool verifyAccount = false)
+    {
+        if (!IsValidBaseUrl(instance.BaseUrl) || string.IsNullOrWhiteSpace(instance.Username))
+        {
+            throw new InvalidOperationException("RemoteAdaptive requires a configured HTTPS server and remote user.");
+        }
+
+        using var client = new RemoteJellyfinClient(instance.BaseUrl, instance.Username, instance.Password, handler);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        var response = await client.GetPlaybackInfoAsync(mapping.RemoteItemId, request, timeout.Token).ConfigureAwait(false);
+        var token = client.AccessToken;
+        if (verifyAccount && !await client.IsNonAdministratorAccountAsync(timeout.Token).ConfigureAwait(false))
+        {
+            return (response, null);
+        }
+
+        // A refreshed token may belong to a different account session than the negotiation.
+        return (response, client.AccessToken == token ? token : null);
     }
 
     private static bool IsAllowed(JsonElement? request, string name)

@@ -249,7 +249,7 @@ public sealed class RemoteJellyfinClient : IDisposable
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException(
-                $"Remote Jellyfin login failed for user '{_username}' on {BaseUrl}: HTTP {(int)response.StatusCode} {response.ReasonPhrase}. Check the user name, the password and that remote connections are allowed for that account.",
+                $"Remote Jellyfin login failed with HTTP {(int)response.StatusCode}. Check the account credentials and remote connectivity.",
                 null,
                 response.StatusCode);
         }
@@ -258,7 +258,7 @@ public sealed class RemoteJellyfinClient : IDisposable
         if (string.IsNullOrWhiteSpace(result?.AccessToken))
         {
             throw new HttpRequestException(
-                $"Remote Jellyfin login for user '{_username}' on {BaseUrl} returned no access token.",
+                "Remote Jellyfin login returned no access token.",
                 null,
                 response.StatusCode);
         }
@@ -478,6 +478,15 @@ public sealed class RemoteJellyfinClient : IDisposable
 
         return document.RootElement.Clone();
     }
+
+    internal async Task<bool> IsNonAdministratorAccountAsync(CancellationToken cancellationToken)
+    {
+        var user = await GetAsync<CurrentUser>("/Users/Me", cancellationToken).ConfigureAwait(false);
+        return user?.Policy?.IsAdministrator == false && user.Policy.IsDisabled == false;
+    }
+
+    private sealed record CurrentUser(UserPolicy? Policy);
+    private sealed record UserPolicy(bool? IsAdministrator, bool? IsDisabled);
 
     private async Task<T?> GetAsync<T>(string relativeUrl, CancellationToken cancellationToken)
     {

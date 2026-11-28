@@ -45,6 +45,12 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             {
                 var existingSource = Configuration.Instances.FirstOrDefault(existing =>
                     string.Equals(existing.Id, instance.Id, StringComparison.OrdinalIgnoreCase));
+                if (!instance.HasUsernameInput && string.IsNullOrEmpty(instance.Username)
+                    && existingSource?.MatchesRemoteUrl(instance.BaseUrl) == true)
+                {
+                    instance.Username = existingSource.Username;
+                }
+
                 if (instance.RequireProxyLink)
                 {
                     instance.ProxyLinkKey = existingSource is { ProxyLinkKey.Length: 64 }

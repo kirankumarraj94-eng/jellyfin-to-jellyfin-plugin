@@ -179,13 +179,13 @@ public sealed class AdminController : ControllerBase
                 ok = info is not null,
                 serverName = info?.ServerName,
                 version = info?.Version,
-                id = info?.Id,
-                user = client.Username
+                id = info?.Id
             });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException
+            or JsonException or IOException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            return Ok(new { ok = false, error = ex.Message });
+            return Ok(new { ok = false, error = DescribeRemoteFailure(ex) });
         }
     }
 
@@ -213,19 +213,27 @@ public sealed class AdminController : ControllerBase
                 locations = l.Locations ?? Array.Empty<string>()
             }));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException
+            or JsonException or IOException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            return Ok(new { error = ex.Message });
+            return Ok(new { error = DescribeRemoteFailure(ex) });
         }
     }
+
+    private static string DescribeRemoteFailure(Exception error)
+        => error is HttpRequestException { StatusCode: { } status }
+            ? $"The remote Jellyfin request returned HTTP {(int)status}."
+            : "The remote Jellyfin request failed. Check the server URL and account settings.";
 
     private static RemoteJellyfinClient CreateRemoteClient(RemoteConnectionRequest request)
     {
         var saved = Plugin.Instance?.Configuration.Instances.FirstOrDefault(instance =>
             string.Equals(instance.Id, request.InstanceId, StringComparison.OrdinalIgnoreCase)
-            && instance.MatchesRemoteAccount(request.BaseUrl, request.Username));
+            && instance.MatchesRemoteUrl(request.BaseUrl)
+            && (request.Username is null || instance.MatchesRemoteAccount(request.BaseUrl, request.Username)));
         return new RemoteJellyfinClient(
-            request.BaseUrl!, request.Username ?? string.Empty, request.Password ?? saved?.Password ?? string.Empty,
+            request.BaseUrl!, request.Username ?? saved?.Username ?? string.Empty,
+            request.Password ?? saved?.Password ?? string.Empty,
             handler: null);
     }
 

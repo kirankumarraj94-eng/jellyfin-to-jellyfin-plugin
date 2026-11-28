@@ -39,3 +39,7 @@ Use an approved release artifact built for the verified host. The current branch
 ## Stock-server follow-up
 
 Run `node tools/redirect-contract-check.mjs` for the loopback HTTP proof. It uses synthetic credentials and covers redirect, Range and relative playlist URL behavior without a Jellyfin host. See [Stock remote delivery](STOCK_REMOTE_DELIVERY.md) for version-specific findings and remaining client checks.
+
+## RemoteAdaptive web Direct Play
+
+The experimental per-source opt-in, browser network procedure, credential exposure trade-off and rollback are in [RemoteAdaptive web Direct Play](REMOTE_ADAPTIVE_WEB.md).

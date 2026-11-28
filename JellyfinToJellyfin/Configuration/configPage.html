@@ -310,7 +310,7 @@
                 html += textField('Name', 'Name', instance.Name, 'Remote server');
                 html += textField('Id', 'Instance id', instance.Id, '');
                 html += textField('BaseUrl', 'Remote base URL', instance.BaseUrl, 'https://remote.example.com');
-                html += textField('Username', 'Remote user name', instance.Username, 'a dedicated non-admin user');
+                html += textField('Username', 'Remote user name', instance.Username, 'Leave blank to keep the saved account');
                 html += textField('Password', 'Remote password', instance.Password, 'Leave blank to keep the saved password', 'password');
                 html += '<div class="fieldDescription">The plugin logs in on the remote server with this account and keeps only the '
                     + 'session token in memory. Use a dedicated user without administrator rights that has access to just the '
@@ -322,15 +322,18 @@
                 html += '<select is="emby-select" data-field="PlaybackMode">';
                 html += '<option value="Proxy"' + (instance.PlaybackMode === 'Proxy' ? ' selected' : '') + '>Proxy streaming</option>';
                 html += '<option value="Direct"' + (instance.PlaybackMode === 'Direct' ? ' selected' : '') + '>Direct remote streaming</option>';
-                html += '<option value="RemoteAdaptive"' + (instance.PlaybackMode === 'RemoteAdaptive' ? ' selected' : '') + '>RemoteAdaptive (playback unavailable)</option>';
+                html += '<option value="RemoteAdaptive"' + (instance.PlaybackMode === 'RemoteAdaptive' ? ' selected' : '') + '>RemoteAdaptive (experimental web Direct Play)</option>';
                 html += '</select></div>';
                 html += textField('DirectMediaUrlTemplate', 'Direct media URL template', instance.DirectMediaUrlTemplate, 'https://media.example.com/{itemId}');
+                html += '<div><label><input type="checkbox" data-field="AllowRemoteAccountTokenDelivery"'
+                    + (instance.AllowRemoteAccountTokenDelivery ? ' checked' : '') + ' /> Allow remote account token delivery to web clients</label></div>';
+                html += '<div class="fieldDescription">RemoteAdaptive only. The token can grant access to other APIs and media permitted by the remote account. Enable only for an account authorized for onward media sharing.</div>';
                 html += '<div><label><input type="checkbox" data-field="ProtectDirectBandwidth"'
                     + (instance.ProtectDirectBandwidth ? ' checked' : '') + ' /> Block Skylan relay for Direct playback</label></div>';
                 html += '<div><label><input type="checkbox" data-field="RequireProxyLink"'
                     + (instance.RequireProxyLink ? ' checked' : '') + ' /> Require a signed mirror link for Proxy playback</label></div>';
                 html += '<div class="fieldDescription">Protected Direct needs a supported client and independently authorized media. Switching either protection on requires a sync and library rescan.</div>';
-                html += '<div class="fieldDescription">Proxy relays original media through this server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive negotiates with the remote server, then blocks playback because stock Jellyfin cannot issue media-only credentials. Do not enter passwords or reusable access tokens in the template.</div>';
+                html += '<div class="fieldDescription">Proxy relays original media through this server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive supports compatible web Direct Play when account-token delivery is enabled. Remote HLS and remux delivery are unavailable. Do not enter passwords or reusable access tokens in the template.</div>';
 
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="DownloadImages"'
                     + (instance.DownloadImages ? ' checked' : '') + ' /><span>Download artwork</span></label></div>';
@@ -408,11 +411,12 @@
                         Id: cardField(card, 'Id').trim(),
                         Name: cardField(card, 'Name').trim(),
                         BaseUrl: cardField(card, 'BaseUrl').trim(),
-                        Username: cardField(card, 'Username').trim(),
+                        Username: cardField(card, 'Username').trim() || undefined,
                         Password: cardField(card, 'Password') || undefined,
                         BasePath: cardField(card, 'BasePath').trim(),
                         LocalServerUrl: cardField(card, 'LocalServerUrl').trim(),
                         PlaybackMode: cardField(card, 'PlaybackMode') || 'Proxy',
+                        AllowRemoteAccountTokenDelivery: cardChecked(card, 'AllowRemoteAccountTokenDelivery'),
                         ProtectDirectBandwidth: cardChecked(card, 'ProtectDirectBandwidth'),
                         RequireProxyLink: cardChecked(card, 'RequireProxyLink'),
                         DirectMediaUrlTemplate: cardField(card, 'DirectMediaUrlTemplate').trim(),
@@ -475,7 +479,7 @@
                 return {
                     InstanceId: card.getAttribute('data-instance-id'),
                     BaseUrl: cardField(card, 'BaseUrl').trim(),
-                    Username: cardField(card, 'Username').trim(),
+                    Username: cardField(card, 'Username').trim() || undefined,
                     Password: cardField(card, 'Password') || undefined
                 };
             }
@@ -497,7 +501,7 @@
                 })
                     .then(function (result) {
                         if (result && result.ok) {
-                            setStatus('Connection OK: ' + result.serverName + ' (' + result.version + ') as ' + (result.user || 'remote user'));
+                            setStatus('Connection OK: ' + result.serverName + ' (' + result.version + ')');
                         } else {
                             setStatus('Connection failed: ' + ((result && result.error) || 'unknown error'));
                         }
