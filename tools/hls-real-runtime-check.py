@@ -68,12 +68,16 @@ with sync_playwright() as playwright:
     assert manifest.headers.get("access-control-allow-origin") in {"*", origin}
 
     page = context.new_page()
-    # Only the document is injected. Actual media requests use Chromium's HTTP and CORS stack.
-    page.route(origin + "/j2j-fixture", lambda request: request.fulfill(
-        content_type="text/html", body="<video muted></video>"))
+    # A real response keeps Chromium on its normal redirect path. Playwright routing
+    # can suppress the Origin header on a redirected cross-origin request.
     media_paths = []
     page.on("request", lambda request: media_paths.append(request.url.split("?")[0]))
-    page.goto(origin + "/j2j-fixture")
+    page.goto(origin + "/System/Info/Public")
+    page.evaluate("""() => {
+        const video = document.createElement('video');
+        video.muted = true;
+        document.body.replaceChildren(video);
+    }""")
     page.add_script_tag(content=args.hls_js.read_text())
     page.evaluate("""url => {
         const video = document.querySelector('video');
