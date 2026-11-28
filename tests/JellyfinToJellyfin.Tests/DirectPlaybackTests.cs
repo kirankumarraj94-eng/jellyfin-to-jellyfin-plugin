@@ -42,6 +42,38 @@ public sealed class DirectPlaybackTests
                 template, "movie1", "video"));
     }
 
+    [Theory]
+    [InlineData("https://{itemId}.example.com/video")]
+    [InlineData("https://{kind}.example.com/{itemId}")]
+    [InlineData("https://media.example.com")]
+    public void RejectsInvalidTemplatePaths(string template)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            DirectPlaybackUrl.Build(
+                template, "movie1", "video"));
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("")]
+    [InlineData("movie\\n1")]
+    [InlineData("movie/1")]
+    [InlineData("movie\t1")]
+    [InlineData("movie\r1")]
+    [InlineData("movie\n1")]
+    public void RejectsInvalidItemIdentifiers(string itemId)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            DirectPlaybackUrl.Build(
+                "https://media.example.com/{itemId}",
+                itemId, "video"));
+    }
+
+
+
+
+
     [Fact]
     public void DefaultPlaybackModeRemainsProxy()
     {

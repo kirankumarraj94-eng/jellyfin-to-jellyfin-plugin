@@ -183,8 +183,19 @@ public sealed class SyncService
                 return report;
             }
 
-            var localBaseUrl = ResolveLocalBaseUrl(instance, report);
-            if (string.IsNullOrWhiteSpace(localBaseUrl))
+            if (!Configuration.DirectPlaybackUrl.IsValidMode(instance.PlaybackMode))
+            {
+                report.AddError("Invalid playback mode.");
+                return report;
+            }
+
+            var directMode = instance.PlaybackMode == "Direct";
+
+            var localBaseUrl = directMode
+                ? string.Empty
+                : ResolveLocalBaseUrl(instance, report);
+
+            if (!directMode && string.IsNullOrWhiteSpace(localBaseUrl))
             {
                 report.AddError("Could not determine a local server URL. Set 'LocalServerUrl'/'ServerUrlOverride'.");
                 return report;
@@ -202,7 +213,9 @@ public sealed class SyncService
                 return report;
             }
 
-            _logger.LogInformation("Sync '{Name}': {Count} remote libraries, local base '{Url}'", instance.Name, remoteLibraries.Count, localBaseUrl);
+            _logger.LogInformation(
+                "Sync '{Name}': {Count} remote libraries, playback mode '{Mode}'",
+                instance.Name, remoteLibraries.Count, instance.PlaybackMode);
 
             for (var i = 0; i < mappings.Count; i++)
             {

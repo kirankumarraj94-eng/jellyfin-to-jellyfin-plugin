@@ -28,12 +28,33 @@ public static class DirectPlaybackUrl
             throw new ArgumentException("Invalid media kind.");
         }
 
+        var schemeEnd = template.IndexOf("://", StringComparison.Ordinal);
+        var pathStart = schemeEnd >= 0
+            ? template.IndexOf('/', schemeEnd + 3)
+            : -1;
+
+        if (pathStart < 0
+            || template[..pathStart].Contains('{')
+            || template[..pathStart].Contains('}'))
+        {
+            throw new ArgumentException(
+                "Media placeholders must appear in the URL path.");
+        }
+
+        if (itemId is "." or ".."
+            || itemId.Any(char.IsControl)
+            || itemId.Contains('\\')
+            || itemId.Contains('/'))
+        {
+            throw new ArgumentException("Invalid item id.");
+        }
+
         var url = template
             .Replace("{itemId}", Uri.EscapeDataString(itemId),
                 StringComparison.Ordinal)
             .Replace("{kind}", kind, StringComparison.Ordinal);
 
-        if (url.Any(char.IsWhiteSpace)
+        if (url.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
             || url.Contains('{')
             || url.Contains('}')
             || url.Contains('\\')
