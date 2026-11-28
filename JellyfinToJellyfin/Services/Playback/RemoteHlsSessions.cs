@@ -10,6 +10,18 @@ public sealed class RemoteHlsSessions : BackgroundService
 {
     private readonly ConcurrentDictionary<Guid, Entry> _sessions = new();
     private readonly object _allocation = new();
+    private readonly TimeProvider _timeProvider;
+    private readonly Func<RemoteHlsDelivery, CancellationToken, Task> _stopEncoding;
+
+    public RemoteHlsSessions() : this(TimeProvider.System, StopEncodingAsync)
+    {
+    }
+
+    internal RemoteHlsSessions(TimeProvider timeProvider, Func<RemoteHlsDelivery, CancellationToken, Task> stopEncoding)
+    {
+        _timeProvider = timeProvider;
+        _stopEncoding = stopEncoding;
+    }
 
     internal sealed record Entry(Guid Id, Guid UserId, Guid ItemId, string InstanceId,
         string Cookie, RemoteHlsDelivery Delivery, DateTimeOffset Expires, bool Activated = false)
@@ -21,7 +33,7 @@ public sealed class RemoteHlsSessions : BackgroundService
     {
         lock (_allocation)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = _timeProvider.GetUtcNow();
             foreach (var expired in _sessions.Values.Where(entry => !entry.Activated && entry.Expires <= now))
             {
                 _sessions.TryRemove(new KeyValuePair<Guid, Entry>(expired.Id, expired));
@@ -39,30 +51,44 @@ public sealed class RemoteHlsSessions : BackgroundService
     }
 
     internal Entry? Find(Guid id, string? cookie)
-        => _sessions.TryGetValue(id, out var entry) && entry.Expires > DateTimeOffset.UtcNow
+        => _sessions.TryGetValue(id, out var entry) && entry.Expires > _timeProvider.GetUtcNow()
             && cookie is { Length: 64 }
             && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(entry.Cookie), Encoding.ASCII.GetBytes(cookie))
             ? entry : null;
 
     internal bool Activate(Entry entry)
     {
-        var now = DateTimeOffset.UtcNow;
-        return _sessions.TryGetValue(entry.Id, out var current)
-            && current.Expires > now
-            && (current.Activated || _sessions.TryUpdate(entry.Id,
-                current with { Activated = true, Expires = now.AddHours(8) }, current));
+        var now = _timeProvider.GetUtcNow();
+        while (_sessions.TryGetValue(entry.Id, out var current) && current.Expires > now)
+        {
+            if (current.Activated || _sessions.TryUpdate(entry.Id,
+                current with { Activated = true, Expires = now.AddHours(8) }, current))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal Task StopAsync(Guid id, Guid userId, Guid? itemId = null)
-        => _sessions.TryGetValue(id, out var entry) && entry.UserId == userId && (itemId is null || entry.ItemId == itemId)
-            ? RemoveAsync(entry) : Task.CompletedTask;
+    {
+        if (!_sessions.TryGetValue(id, out var entry) || entry.UserId != userId
+            || (itemId is not null && entry.ItemId != itemId))
+        {
+            return Task.CompletedTask;
+        }
+
+        // The immutable owner/item survive activation; remove the current snapshot, not the pre-activation one.
+        return _sessions.TryRemove(id, out var removed) ? CleanupAsync(removed) : Task.CompletedTask;
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
         {
-            foreach (var entry in _sessions.Values.Where(entry => entry.Expires <= DateTimeOffset.UtcNow))
+            foreach (var entry in _sessions.Values.Where(entry => entry.Expires <= _timeProvider.GetUtcNow()))
             {
                 await RemoveAsync(entry).ConfigureAwait(false);
             }
@@ -71,7 +97,15 @@ public sealed class RemoteHlsSessions : BackgroundService
 
     private async Task RemoveAsync(Entry entry)
     {
-        if (!_sessions.TryRemove(new KeyValuePair<Guid, Entry>(entry.Id, entry)) || !entry.Activated)
+        if (_sessions.TryRemove(new KeyValuePair<Guid, Entry>(entry.Id, entry)))
+        {
+            await CleanupAsync(entry).ConfigureAwait(false);
+        }
+    }
+
+    private async Task CleanupAsync(Entry entry)
+    {
+        if (!entry.Activated)
         {
             return;
         }
@@ -79,13 +113,17 @@ public sealed class RemoteHlsSessions : BackgroundService
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            using var client = new RemoteJellyfinClient(entry.Delivery.BaseUrl, "", "");
-            await client.StopRemoteEncodingAsync(entry.Delivery.Token, entry.Delivery.DeviceId,
-                entry.Delivery.RemoteSessionId, timeout.Token).ConfigureAwait(false);
+            await _stopEncoding(entry.Delivery, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException)
         {
             // The remote server's idle transcoding cleanup remains available on failure.
         }
+    }
+    private static async Task StopEncodingAsync(RemoteHlsDelivery delivery, CancellationToken cancellationToken)
+    {
+        using var client = new RemoteJellyfinClient(delivery.BaseUrl, "", "");
+        await client.StopRemoteEncodingAsync(delivery.Token, delivery.DeviceId,
+            delivery.RemoteSessionId, cancellationToken).ConfigureAwait(false);
     }
 }

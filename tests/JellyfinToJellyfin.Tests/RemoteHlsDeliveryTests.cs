@@ -1,3 +1,9 @@
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
 using System.Text.Json;
 using Jellyfin.Data.Enums;
 using JellyfinToJellyfin.Services.Playback;
@@ -99,6 +105,100 @@ public sealed class RemoteHlsDeliveryTests
         Assert.Same(entry, sessions.Find(entry.Id, entry.Cookie));
         await sessions.StopAsync(entry.Id, user, item);
         Assert.Null(sessions.Find(entry.Id, entry.Cookie));
+    }
+
+    [Fact]
+    public void PreservesSelectedAudioAndStockCodecOptions()
+    {
+        var delivery = Create(ValidUrl + "&AudioStreamIndex=2&mpeg4-profile=simpleprofile",
+            request: """{"DeviceProfile":{},"AudioStreamIndex":2}""");
+        Assert.NotNull(delivery);
+        Assert.Equal(2, delivery.Source.DefaultAudioStreamIndex);
+        Assert.Contains("mpeg4-profile=simpleprofile", delivery.Url, StringComparison.Ordinal);
+        Assert.Null(Create(ValidUrl + "&AudioStreamIndex=1",
+            request: """{"DeviceProfile":{},"AudioStreamIndex":2}"""));
+    }
+
+    [Fact]
+    public async Task ConcurrentSessionsCannotStopOrReplayAnotherOwnersEncoding()
+    {
+        var stopped = new ConcurrentBag<RemoteHlsDelivery>();
+        using var sessions = new RemoteHlsSessions(TimeProvider.System, (delivery, _) =>
+        {
+            stopped.Add(delivery);
+            return Task.CompletedTask;
+        });
+        var owner = Guid.NewGuid();
+        var otherOwner = Guid.NewGuid();
+        var item = Guid.NewGuid();
+        var template = Create(ValidUrl)!;
+        var plans = Enumerable.Range(0, 3).Select(index => template with
+        {
+            BaseUrl = $"https://remote-{index}.test",
+            RemoteSessionId = Guid.NewGuid().ToString("N")
+        }).ToArray();
+        var entries = await Task.WhenAll(plans.Select((plan, index) => Task.Run(() =>
+            sessions.Create(index < 2 ? owner : otherOwner, item, $"source-{index}", plan)!)));
+        Assert.Equal(3, entries.Select(entry => entry.Cookie).Distinct().Count());
+        Assert.All(entries, entry => Assert.True(sessions.Activate(entry)));
+        Assert.Null(sessions.Find(entries[0].Id, entries[1].Cookie));
+        Assert.Null(sessions.Find(entries[0].Id, entries[2].Cookie));
+        await sessions.StopAsync(entries[0].Id, otherOwner, item);
+        await sessions.StopAsync(entries[0].Id, owner, Guid.NewGuid());
+        Assert.Empty(stopped);
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => sessions.StopAsync(entries[0].Id, owner, item)));
+        Assert.Same(plans[0], Assert.Single(stopped));
+        Assert.Null(sessions.Find(entries[0].Id, entries[0].Cookie));
+        Assert.NotNull(sessions.Find(entries[1].Id, entries[1].Cookie));
+        Assert.NotNull(sessions.Find(entries[2].Id, entries[2].Cookie));
+    }
+
+    [Fact]
+    public void RedirectCookiesExpireBeforeAndAfterActivation()
+    {
+        var clock = new FixtureClock();
+        using var sessions = new RemoteHlsSessions(clock, (_, _) => Task.CompletedTask);
+        var idle = sessions.Create(Guid.NewGuid(), Guid.NewGuid(), "source", Create(ValidUrl)!)!;
+        var active = sessions.Create(Guid.NewGuid(), Guid.NewGuid(), "source", Create(ValidUrl)!)!;
+        Assert.True(sessions.Activate(active));
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Null(sessions.Find(idle.Id, idle.Cookie));
+        Assert.False(sessions.Activate(idle));
+        Assert.NotNull(sessions.Find(active.Id, active.Cookie));
+        clock.Advance(TimeSpan.FromHours(8));
+        Assert.Null(sessions.Find(active.Id, active.Cookie));
+    }
+
+    [Theory]
+    [InlineData(204)]
+    [InlineData(404)]
+    [InlineData(503)]
+    public async Task CleanupRunsAfterAnyNativeStopResultWithoutReplacingIt(int status)
+    {
+        var action = new ActionContext(new DefaultHttpContext(), new RouteData(), new ActionDescriptor());
+        var response = new StatusCodeResult(status);
+        var result = new ActionExecutedContext(action, new List<IFilterMetadata>(), new object()) { Result = response };
+        var nativeRan = false;
+        var cleaned = false;
+        await PlaybackProbeActionFilter.ExecuteNativeStopAsync(() =>
+        {
+            nativeRan = true;
+            return Task.FromResult(result);
+        }, () =>
+        {
+            Assert.True(nativeRan);
+            cleaned = true;
+            return Task.CompletedTask;
+        });
+        Assert.True(cleaned);
+        Assert.Same(response, result.Result);
+    }
+
+    private sealed class FixtureClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan duration) => _now += duration;
     }
 
     private static RemoteHlsDelivery? Create(string url, bool enabled = true, string request = """{"DeviceProfile":{}}""")

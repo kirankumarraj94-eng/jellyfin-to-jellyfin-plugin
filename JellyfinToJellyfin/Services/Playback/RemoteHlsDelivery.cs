@@ -66,7 +66,7 @@ internal sealed record RemoteHlsDelivery(
             }
 
             var query = QueryHelpers.ParseQuery(raw[queryIndex..]);
-            if (query.Any(pair => pair.Value.Count != 1 || pair.Key.Any(c => !char.IsAsciiLetterOrDigit(c))
+            if (query.Any(pair => pair.Value.Count != 1 || pair.Key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')
                     || pair.Value.ToString().Any(c => char.IsControl(c) || c is '/' or '\\'))
                 || !Guid.TryParse(query["PlaySessionId"], out var querySession) || querySession != playSessionId
                 || !Guid.TryParse(query["MediaSourceId"], out var querySource) || querySource != sourceId
@@ -79,6 +79,23 @@ internal sealed record RemoteHlsDelivery(
 
             var deviceId = query["DeviceId"].ToString();
             if (!string.Equals(deviceId, RemoteJellyfinClient.DeviceId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var audioIndex = source.DefaultAudioStreamIndex;
+            if (query.TryGetValue("AudioStreamIndex", out var audio))
+            {
+                if (!int.TryParse(audio, out var parsedAudioIndex) || parsedAudioIndex < 0)
+                {
+                    continue;
+                }
+
+                audioIndex = parsedAudioIndex;
+            }
+
+            if (request.TryGetProperty("AudioStreamIndex", out var requestedAudio)
+                && requestedAudio.GetInt32() >= 0 && requestedAudio.GetInt32() != audioIndex)
             {
                 continue;
             }
@@ -98,7 +115,7 @@ internal sealed record RemoteHlsDelivery(
                 IsRemote = true,
                 RunTimeTicks = source.RunTimeTicks,
                 Bitrate = source.Bitrate,
-                DefaultAudioStreamIndex = source.DefaultAudioStreamIndex,
+                DefaultAudioStreamIndex = audioIndex,
                 MediaStreams = (source.MediaStreams ?? [])
                     .Where(stream => stream.Type is MediaBrowser.Model.Entities.MediaStreamType.Audio or MediaBrowser.Model.Entities.MediaStreamType.Video)
                     .Select(stream => RemoteWebDirectPlayback.CopyStream(stream, "", Guid.Empty, Guid.Empty, ""))

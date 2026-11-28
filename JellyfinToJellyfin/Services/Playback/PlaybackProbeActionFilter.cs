@@ -52,15 +52,12 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
             return;
         }
 
-        if ((action.ControllerName == "Playstate" && action.ActionName == "ReportPlaybackStopped")
-            || (action.ControllerName == "HlsSegment" && action.ActionName == "StopEncodingProcess"))
+        if (IsNativeStopAction(action))
         {
-            var result = await next().ConfigureAwait(false);
-            if (result.Exception is null)
-            {
-                await StopRemoteEncodingAsync(context).ConfigureAwait(false);
-            }
-
+            var stop = GetRemoteStopRequest(context, action);
+            await ExecuteNativeStopAsync(next, () => stop is { } request
+                ? _hlsSessions.StopAsync(request.SessionId, request.UserId, request.ItemId)
+                : Task.CompletedTask).ConfigureAwait(false);
             return;
         }
 
@@ -345,10 +342,8 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     private PlaybackInfoResponse? PublishHls(HttpContext context, Guid userId, Guid itemId,
         string instanceId, RemoteHlsDelivery delivery)
     {
-        // TLS termination must be recognized by Jellyfin. Plain HTTP is limited to loopback fixtures.
-        if (!context.Request.IsHttps
-            && !(context.Request.Host.Host is "localhost" or "127.0.0.1"
-                && context.Connection.RemoteIpAddress is { } address && System.Net.IPAddress.IsLoopback(address)))
+        // Jellyfin's trusted proxy middleware normalizes the scheme before MVC runs.
+        if (!context.Request.IsHttps)
         {
             return null;
         }
@@ -363,7 +358,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         context.Response.Cookies.Append(RemoteHlsController.CookieName, entry.Cookie, new CookieOptions
         {
             HttpOnly = true,
-            Secure = context.Request.IsHttps,
+            Secure = true,
             SameSite = SameSiteMode.Strict,
             Path = context.Request.PathBase + path,
             Expires = DateTimeOffset.UtcNow.AddHours(8)
@@ -373,21 +368,41 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         return new PlaybackInfoResponse { PlaySessionId = entry.Id.ToString("N"), MediaSources = [delivery.Source] };
     }
 
-    private Task StopRemoteEncodingAsync(ActionExecutingContext context)
+    private static bool IsNativeStopAction(ControllerActionDescriptor action)
+        => (action.ControllerName == "Playstate" && action.ActionName == "ReportPlaybackStopped")
+            || (action.ControllerName == "HlsSegment" && action.ActionName == "StopEncodingProcess");
+
+    internal static async Task ExecuteNativeStopAsync(ActionExecutionDelegate next, Func<Task> cleanup)
+    {
+        try
+        {
+            await next().ConfigureAwait(false);
+        }
+        finally
+        {
+            // The native action owns its result. Cleanup is authorized independently by the stored session.
+            await cleanup().ConfigureAwait(false);
+        }
+    }
+
+    private static (Guid SessionId, Guid UserId, Guid? ItemId)? GetRemoteStopRequest(
+        ActionExecutingContext context, ControllerActionDescriptor action)
     {
         if (!NativePlaybackIdentity.TryGetAuthenticatedUserId(context.HttpContext.User, out var userId))
         {
-            return Task.CompletedTask;
+            return null;
         }
 
-        if (context.ActionArguments.TryGetValue("playbackStopInfo", out var body)
-            && body is PlaybackStopInfo report && Guid.TryParse(report.PlaySessionId, out var reportedId))
+        if (action.ControllerName == "Playstate")
         {
-            return _hlsSessions.StopAsync(reportedId, userId, report.ItemId);
+            return context.ActionArguments.TryGetValue("playbackStopInfo", out var body)
+                && body is PlaybackStopInfo report && report.ItemId != Guid.Empty
+                && Guid.TryParse(report.PlaySessionId, out var id) && id != Guid.Empty
+                    ? (id, userId, report.ItemId) : null;
         }
 
-        return TryGetItemId(context.ActionArguments, "playSessionId", out var id)
-            ? _hlsSessions.StopAsync(id, userId) : Task.CompletedTask;
+        return TryGetItemId(context.ActionArguments, "playSessionId", out var queryId)
+            ? (queryId, userId, null) : null;
     }
 
     private JsonElement BuildPostedRequest(ActionExecutingContext context, object? dto)

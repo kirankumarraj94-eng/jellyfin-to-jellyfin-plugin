@@ -24,6 +24,11 @@ public sealed class RemoteHlsController(
     {
         Response.Headers.CacheControl = "private, no-store";
         Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (!Request.IsHttps)
+        {
+            return NotFound();
+        }
+
         var entry = sessions.Find(id, Request.Cookies[CookieName]);
         var configuration = Plugin.Instance?.Configuration;
         if (entry is null || configuration is null)

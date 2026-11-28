@@ -27,7 +27,7 @@ public static class RemotePlaybackRequestBuilder
 
     public static JsonElement Build(
         JsonElement localRequest,
-        Guid? remoteUserId = null)
+        Guid? remoteUserId = null, Guid? remoteMediaSourceId = null)
     {
         if (localRequest.ValueKind != JsonValueKind.Object)
         {
@@ -76,6 +76,11 @@ public static class RemotePlaybackRequestBuilder
         {
             result["UserId"] =
                 remoteUserId.Value.ToString("N");
+        }
+
+        if (remoteMediaSourceId is { } sourceId && sourceId != Guid.Empty)
+        {
+            result["MediaSourceId"] = sourceId.ToString("N");
         }
 
         // Initial implementation supports ordinary

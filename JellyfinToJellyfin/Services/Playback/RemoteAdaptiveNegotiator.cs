@@ -41,6 +41,14 @@ internal static class RemoteAdaptiveNegotiator
             return null;
         }
 
+        if (instance.EnableRemoteHls && Guid.TryParse(mapping.RemoteItemId, out var sourceId)
+            && (request.Value.TryGetProperty("AudioStreamIndex", out _)
+                || request.Value.TryGetProperty("SubtitleStreamIndex", out _)))
+        {
+            // Jellyfin 12.4 applies requested tracks only to the matching remote source.
+            request = RemotePlaybackRequestBuilder.Build(request.Value, remoteMediaSourceId: sourceId);
+        }
+
         var (raw, token) = await RequestAsync(instance, mapping, request, cancellationToken, handler, verifyAccount: true).ConfigureAwait(false);
         var direct = RemoteWebDirectPlayback.Build(instance, mapping, itemId, request, raw, token);
         if (direct is not null || publishHls is null || token is null)
