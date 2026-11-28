@@ -39,3 +39,7 @@ Follow the [testing and deployment checklist](TESTING_AND_DEPLOYMENT.md), includ
 A Release build writes `JellyfinToJellyfin/bin/Release/net9.0/JellyfinToJellyfin.dll`. The pull-request Build workflow uploads the DLL as `JellyfinToJellyfin`.
 
 The Release build completed with zero warnings and errors. All 281 tests passed, including the 265-test baseline. ConfigCheck, the configuration page lint, the redirect contract check and Git whitespace validation passed.
+
+An isolated, loopback-only instance from the official Linux archive reported API version `12.4.0`. It loaded the Release DLL, served the authenticated plugin configuration API, returned the configured external Path through native PlaybackInfo for a fixture STRM, and returned HTTP 503 from its central native static stream route. A separate local MP4 in the same test library retained native PlaybackInfo and returned HTTP 206 for a Range request. The smoke test used synthetic media and no production credentials or live playback devices. These checks validate plugin loading, service registration and the exercised MVC routes on the official build. They do not cover all ABI surfaces or the production container distribution.
+
+[JellyfinToJellyfin.dll](https://github.com/kirankumarraj94-eng/jellyfin-to-jellyfin-plugin/blob/db28e1c57af8989f548841f8c5dd69dd80528203/JellyfinToJellyfin.dll) was built from `45903cd` and published separately from source. Its SHA-256 is `5c24d23ec1e876f09fb18f878beebde2664c92517c0cf0e99688c597be5ca79f`.
