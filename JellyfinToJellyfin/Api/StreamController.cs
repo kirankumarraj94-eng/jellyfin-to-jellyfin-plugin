@@ -142,6 +142,11 @@ public sealed class StreamController : ControllerBase
         return new EmptyResult();
     }
 
+    [HttpGet("adaptive-unavailable")]
+    [HttpHead("adaptive-unavailable")]
+    public IActionResult GetAdaptivePlaceholder()
+        => StatusCode(503, "RemoteAdaptive media delivery is unavailable.");
+
     private static SourceInstance? FindInstance(string instanceId)
         => Plugin.Instance?.Configuration.Instances
             .FirstOrDefault(i => string.Equals(i.Id, instanceId, StringComparison.OrdinalIgnoreCase));

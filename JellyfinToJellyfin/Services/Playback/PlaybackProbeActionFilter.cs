@@ -1,3 +1,5 @@
+using System.Text.Json;
+using MediaBrowser.Controller.Devices;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Library;
@@ -14,56 +16,78 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
     private readonly RemoteItemResolver _resolver;
+    private readonly IDeviceManager _deviceManager;
 
     public PlaybackProbeActionFilter(
         ILogger<PlaybackProbeActionFilter> logger,
         ILibraryManager libraryManager,
         IUserManager userManager,
-        RemoteItemResolver resolver)
+        RemoteItemResolver resolver,
+        IDeviceManager deviceManager)
     {
         _logger = logger;
         _libraryManager = libraryManager;
         _userManager = userManager;
         _resolver = resolver;
+        _deviceManager = deviceManager;
     }
 
     public async Task OnActionExecutionAsync(
         ActionExecutingContext context,
         ActionExecutionDelegate next)
     {
-        if (context.ActionDescriptor
-                is not ControllerActionDescriptor action
-            || !string.Equals(
-                action.ControllerName,
-                "MediaInfo",
-                StringComparison.OrdinalIgnoreCase)
-            || !action.ActionName.Contains(
-                "PlaybackInfo",
-                StringComparison.OrdinalIgnoreCase))
+        var configuration = Plugin.Instance?.Configuration;
+        if (configuration is null
+            || context.ActionDescriptor is not ControllerActionDescriptor action
+            || !TryGetItemId(context, "itemId", out var itemId))
+        {
+            await next().ConfigureAwait(false);
+            return;
+        }
+
+        var isPlaybackInfo = action.ControllerName == "MediaInfo"
+            && action.ActionName is ("GetPlaybackInfo" or "GetPostedPlaybackInfo");
+        var isMediaDelivery = IsMediaDeliveryAction(action);
+        if (!isPlaybackInfo && !isMediaDelivery)
+        {
+            await next().ConfigureAwait(false);
+            return;
+        }
+
+        var nativeItem = _libraryManager.GetItemById(itemId);
+        var adaptive = RemoteItemResolver.IsAdaptiveMirror(nativeItem?.Path, configuration);
+        if (isMediaDelivery
+            && (adaptive
+                || (TryGetMediaSourceId(context, out var sourceId)
+                    && RemoteItemResolver.IsAdaptiveMirror(_libraryManager.GetItemById(sourceId)?.Path, configuration))))
+        {
+            context.Result = new StatusCodeResult(503);
+            return;
+        }
+
+        if (!isPlaybackInfo)
+        {
+            await next().ConfigureAwait(false);
+            return;
+        }
+
+        var resolution = await _resolver.ResolveAsync(
+            nativeItem?.Path, configuration, context.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (!adaptive && resolution.Status == RemoteItemResolutionStatus.NotManaged
+            && !ExternalHlsExperiment.IsEnabled)
         {
             await next().ConfigureAwait(false);
             return;
         }
 
         var principal = context.HttpContext.User;
-
-        if (!NativePlaybackIdentity.TryGetAuthenticatedUserId(
-                principal, out var authenticatedUserId))
+        if (!NativePlaybackIdentity.TryGetAuthenticatedUserId(principal, out var authenticatedUserId))
         {
             context.Result = new UnauthorizedResult();
             return;
         }
 
         if (!context.ModelState.IsValid)
-        {
-            context.Result = new BadRequestResult();
-            return;
-        }
-
-        if (!context.ActionArguments.TryGetValue(
-                "itemId", out var rawItemId)
-            || rawItemId is not Guid itemId
-            || itemId == Guid.Empty)
         {
             context.Result = new BadRequestResult();
             return;
@@ -85,9 +109,8 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
             queryUserId = parsedQueryUserId;
         }
 
-        if (context.ActionArguments.TryGetValue(
-                "playbackInfoDto", out var dto)
-            && dto is not null)
+        context.ActionArguments.TryGetValue("playbackInfoDto", out var dto);
+        if (dto is not null)
         {
             // Avoid a compile-time dependency on Jellyfin.Api.
             var property = dto.GetType().GetProperty("UserId");
@@ -157,7 +180,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         // Phase 9D: restricted external HLS experiment.
         // Native identity, visibility and playback access
         // have already been validated above.
-        if (ExternalHlsExperiment.IsTarget(
+        if (!adaptive && ExternalHlsExperiment.IsTarget(
                 itemId,
                 authenticatedUserId,
                 effectiveUserId))
@@ -170,20 +193,6 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
 
             return;
         }
-
-        var configuration = Plugin.Instance?.Configuration;
-
-        if (configuration is null)
-        {
-            context.Result = new StatusCodeResult(503);
-            return;
-        }
-
-        var resolution = await _resolver.ResolveAsync(
-            item.Path,
-            configuration,
-            context.HttpContext.RequestAborted)
-            .ConfigureAwait(false);
 
         var decision = RemotePlaybackPolicy.Evaluate(
             authenticated: true,
@@ -230,9 +239,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
 
             case RemotePlaybackDecision.NegotiateRemote:
 
-                // RemoteAdaptive must never fall back to
-                // native local streaming.
-                context.Result = new StatusCodeResult(503);
+                context.Result = await NegotiateAsync(context, action, dto, resolution).ConfigureAwait(false);
                 return;
 
             case RemotePlaybackDecision.InvalidConfiguration:
@@ -242,4 +249,122 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
                 return;
         }
     }
+
+    private async Task<IActionResult> NegotiateAsync(
+        ActionExecutingContext context, ControllerActionDescriptor action, object? dto, RemoteItemResolution resolution)
+    {
+        var cancellationToken = context.HttpContext.RequestAborted;
+        try
+        {
+            var request = action.ActionName == "GetPlaybackInfo"
+                ? (JsonElement?)null
+                : BuildPostedRequest(context, dto);
+            var method = await RemoteAdaptiveNegotiator.NegotiateAsync(
+                resolution.Instance!, resolution.Mapping!, request, cancellationToken).ConfigureAwait(false);
+            return PlaybackProblem(503, method == RemotePlaybackMethod.Unavailable
+                ? "The remote server returned no compatible playback source."
+                : "The remote server cannot issue media-only authorization for direct playback.");
+        }
+        catch (ArgumentException)
+        {
+            return PlaybackProblem(400, "Invalid remote playback preferences.");
+        }
+        catch (InvalidOperationException)
+        {
+            return PlaybackProblem(503, "RemoteAdaptive server configuration is invalid.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return PlaybackProblem(504, "Remote playback negotiation timed out.");
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden
+            or System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.NotFound)
+        {
+            return PlaybackProblem(403, "The remote account could not access the media.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException)
+        {
+            return PlaybackProblem(502, "Remote playback negotiation failed.");
+        }
+    }
+
+    private JsonElement BuildPostedRequest(ActionExecutingContext context, object? dto)
+    {
+        var body = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        if (dto is not null)
+        {
+            foreach (var property in JsonSerializer.SerializeToElement(dto).EnumerateObject())
+            {
+                body.Add(property.Name, property.Value);
+            }
+        }
+        foreach (var (name, value) in context.ActionArguments)
+        {
+            if (value is int or long or bool)
+            {
+                // The native 10.11 controller gives bound query parameters precedence over the DTO.
+                body[name] = JsonSerializer.SerializeToElement(value);
+            }
+        }
+
+        if (!body.TryGetValue("DeviceProfile", out var profile) || profile.ValueKind == JsonValueKind.Null)
+        {
+            var deviceId = context.HttpContext.User.FindFirst("Jellyfin-DeviceId")?.Value;
+            var savedProfile = _deviceManager.GetCapabilities(deviceId)?.DeviceProfile;
+            if (savedProfile is not null)
+            {
+                body["DeviceProfile"] = JsonSerializer.SerializeToElement(savedProfile);
+            }
+        }
+
+        return RemotePlaybackRequestBuilder.Build(JsonSerializer.SerializeToElement(body));
+    }
+
+    private static ObjectResult PlaybackProblem(int status, string title)
+        => new(new ProblemDetails { Status = status, Title = title }) { StatusCode = status };
+
+    private static bool TryGetItemId(ActionExecutingContext context, string name, out Guid id)
+    {
+        id = default;
+        if (context.ActionArguments.TryGetValue(name, out var value))
+        {
+            if (value is Guid guid)
+            {
+                id = guid;
+            }
+            else if (value is string text)
+            {
+                Guid.TryParse(text, out id);
+            }
+        }
+
+        return id != Guid.Empty;
+    }
+
+    private static bool TryGetMediaSourceId(ActionExecutingContext context, out Guid id)
+    {
+        if (context.ActionArguments.TryGetValue("params", out var value) && value is string compact)
+        {
+            // Jellyfin's legacy compact streaming parameters can override the bound source ID.
+            var parts = compact.Split(';', 4);
+            if (parts.Length > 2 && !string.IsNullOrWhiteSpace(parts[2]))
+            {
+                return Guid.TryParse(parts[2], out id) && id != Guid.Empty;
+            }
+        }
+
+        return TryGetItemId(context, "mediaSourceId", out id);
+    }
+
+    internal static bool IsMediaDeliveryAction(ControllerActionDescriptor action)
+        => action.ControllerName switch
+        {
+            "Videos" => action.ActionName is "GetVideoStream" or "GetVideoStreamByContainer",
+            "Audio" => action.ActionName is "GetAudioStream" or "GetAudioStreamByContainer",
+            "DynamicHls" => true,
+            "HlsSegment" => action.ActionName is "GetHlsAudioSegmentLegacy" or "GetHlsPlaylistLegacy" or "GetHlsVideoSegmentLegacy",
+            "Library" => action.ActionName is "GetFile" or "GetDownload",
+            "Subtitle" => action.ActionName is "GetSubtitle" or "GetSubtitleWithTicks" or "GetSubtitlePlaylist",
+            _ => false
+        };
 }

@@ -99,6 +99,12 @@ public sealed class AdminController : ControllerBase
                 return BadRequest("Invalid playback mode.");
             }
 
+            if (instance.PlaybackMode == "RemoteAdaptive"
+                && !Services.Playback.RemoteAdaptiveNegotiator.IsValidBaseUrl(instance.BaseUrl))
+            {
+                return BadRequest("RemoteAdaptive requires an HTTPS server URL without credentials, query strings or fragments.");
+            }
+
             if (instance.PlaybackMode == "Direct")
             {
                 try
@@ -155,7 +161,7 @@ public sealed class AdminController : ControllerBase
 
         try
         {
-            using var client = new RemoteJellyfinClient(request.BaseUrl, request.Username ?? string.Empty, request.Password ?? string.Empty);
+            using var client = CreateRemoteClient(request);
             var info = await client.GetServerInfoAsync(cancellationToken).ConfigureAwait(false);
             return Ok(new
             {
@@ -186,7 +192,7 @@ public sealed class AdminController : ControllerBase
 
         try
         {
-            using var client = new RemoteJellyfinClient(request.BaseUrl, request.Username ?? string.Empty, request.Password ?? string.Empty);
+            using var client = CreateRemoteClient(request);
             var libraries = await client.GetLibrariesAsync(cancellationToken).ConfigureAwait(false);
             return Ok(libraries.Select(l => new
             {
@@ -200,6 +206,16 @@ public sealed class AdminController : ControllerBase
         {
             return Ok(new { error = ex.Message });
         }
+    }
+
+    private static RemoteJellyfinClient CreateRemoteClient(RemoteConnectionRequest request)
+    {
+        var saved = Plugin.Instance?.Configuration.Instances.FirstOrDefault(instance =>
+            string.Equals(instance.Id, request.InstanceId, StringComparison.OrdinalIgnoreCase)
+            && instance.MatchesRemoteAccount(request.BaseUrl, request.Username));
+        return new RemoteJellyfinClient(
+            request.BaseUrl!, request.Username ?? string.Empty, request.Password ?? saved?.Password ?? string.Empty,
+            handler: null, allowRedirects: saved?.PlaybackMode != "RemoteAdaptive");
     }
 
     /// <summary>Lists the local (server side) libraries so a mapping can attach to them.</summary>

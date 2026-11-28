@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
+using JellyfinToJellyfin.Configuration;
+using JellyfinToJellyfin.Services.Playback;
 using JellyfinToJellyfin.Services.Remote;
 
 namespace JellyfinToJellyfin.Tests;
@@ -344,6 +347,63 @@ public sealed class RemoteJellyfinClientTests
     private sealed record RequestRecord(string Method, string Path, string? Token, string? Body);
 
     /// <summary>Message handler that replays scripted responses and records what the client sent.</summary>
+    [Theory]
+    [InlineData(false, RemotePlaybackMethod.DirectPlay)]
+    [InlineData(true, RemotePlaybackMethod.Transcode)]
+    public async Task AdaptiveNegotiationUsesRemoteIdentityAndReturnsOnlyTheMethod(
+        bool post, RemotePlaybackMethod expected)
+    {
+        using var handler = new FakeHandler()
+            .EnqueueLogin("adaptive-account-token")
+            .EnqueueJson("""
+                {
+                  "MediaSources": [{
+                    "Id": "source",
+                    "SupportsDirectPlay": true,
+                    "SupportsTranscoding": true,
+                    "TranscodingUrl": "/master.m3u8?api_key=adaptive-account-token"
+                  }]
+                }
+                """);
+        var instance = new SourceInstance
+        {
+            BaseUrl = $"https://adaptive-{post}.test/jellyfin",
+            Username = "mirror",
+            Password = "mock-password"
+        };
+        var mapping = new RemoteItemMapping { RemoteItemId = "af4f63fa7397c7a484f34706be604a27" };
+        var request = post ? RemotePlaybackRequestBuilder.Build(JsonSerializer.SerializeToElement(new
+        {
+            UserId = Guid.NewGuid(),
+            EnableDirectPlay = false,
+            StartTimeTicks = 10000L,
+            DeviceProfile = new { Name = "Mock client" }
+        })) : (JsonElement?)null;
+
+        var method = await RemoteAdaptiveNegotiator.NegotiateAsync(
+            instance, mapping, request, CancellationToken.None, handler);
+
+        Assert.Equal(expected, method);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal("/jellyfin/Users/AuthenticateByName", handler.Requests[0].Path);
+        var sent = handler.Requests[1];
+        Assert.Equal(post ? "POST" : "GET", sent.Method);
+        Assert.Equal("/jellyfin/Items/af4f63fa7397c7a484f34706be604a27/PlaybackInfo", sent.Path);
+        Assert.Equal("adaptive-account-token", sent.Token);
+        if (post)
+        {
+            using var body = JsonDocument.Parse(sent.Body!);
+            Assert.False(body.RootElement.TryGetProperty("UserId", out _));
+            Assert.False(body.RootElement.GetProperty("AutoOpenLiveStream").GetBoolean());
+            Assert.Equal(10000, body.RootElement.GetProperty("StartTimeTicks").GetInt64());
+            Assert.Equal("Mock client", body.RootElement.GetProperty("DeviceProfile").GetProperty("Name").GetString());
+        }
+        else
+        {
+            Assert.Null(sent.Body);
+        }
+    }
+
     private sealed class FakeHandler : HttpMessageHandler
     {
         private readonly Queue<Func<HttpRequestMessage, HttpResponseMessage>> _responses = new();

@@ -6,6 +6,9 @@ namespace JellyfinToJellyfin.Api;
 /// </summary>
 public sealed class RemoteConnectionRequest
 {
+    /// <summary>Gets or sets the saved instance ID for server-side credential reuse.</summary>
+    public string? InstanceId { get; set; }
+
     /// <summary>Gets or sets the remote base URL.</summary>
     public string? BaseUrl { get; set; }
 

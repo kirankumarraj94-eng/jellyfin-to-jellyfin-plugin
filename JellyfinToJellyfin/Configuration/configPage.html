@@ -5,8 +5,8 @@
                 <h2 class="sectionTitle">Jellyfin to Jellyfin</h2>
             </div>
             <p class="fieldDescription">
-                Mirrors remote Jellyfin libraries as .strm/.nfo/artwork and streams playback through this server.
-                The remote password never leaves the server: generated .strm files only contain this server's stream endpoint.
+                Mirrors remote Jellyfin libraries as .strm/.nfo/artwork.
+                Generated .strm files contain playback URLs without the remote account password.
             </p>
 
             <div class="verticalSection">
@@ -311,20 +311,21 @@
                 html += textField('Id', 'Instance id', instance.Id, '');
                 html += textField('BaseUrl', 'Remote base URL', instance.BaseUrl, 'https://remote.example.com');
                 html += textField('Username', 'Remote user name', instance.Username, 'a dedicated non-admin user');
-                html += textField('Password', 'Remote password', instance.Password, '', 'password');
+                html += textField('Password', 'Remote password', instance.Password, 'Leave blank to keep the saved password', 'password');
                 html += '<div class="fieldDescription">The plugin logs in on the remote server with this account and keeps only the '
                     + 'session token in memory. Use a dedicated user without administrator rights that has access to just the '
                     + 'libraries you want to mirror.</div>';
                 html += textField('BasePath', 'Output folder (optional)', instance.BasePath, 'uses the global base folder');
                 html += textField('LocalServerUrl', 'Local server URL for .strm (optional)', instance.LocalServerUrl, 'auto-detected');
                 html += '<div class="inputContainer">';
-                html += '<label class="inputLabel inputLabelUnfocused">Playback mode (experimental configuration)</label>';
+                html += '<label class="inputLabel inputLabelUnfocused">Playback mode</label>';
                 html += '<select is="emby-select" data-field="PlaybackMode">';
-                html += '<option value="Proxy"' + (instance.PlaybackMode !== 'Direct' ? ' selected' : '') + '>Proxy streaming</option>';
+                html += '<option value="Proxy"' + (instance.PlaybackMode === 'Proxy' ? ' selected' : '') + '>Proxy streaming</option>';
                 html += '<option value="Direct"' + (instance.PlaybackMode === 'Direct' ? ' selected' : '') + '>Direct remote streaming</option>';
+                html += '<option value="RemoteAdaptive"' + (instance.PlaybackMode === 'RemoteAdaptive' ? ' selected' : '') + '>RemoteAdaptive (playback unavailable)</option>';
                 html += '</select></div>';
                 html += textField('DirectMediaUrlTemplate', 'Direct media URL template', instance.DirectMediaUrlTemplate, 'https://media.example.com/{itemId}');
-                html += '<div class="fieldDescription">Experimental settings only. Direct playback is not implemented yet. Do not enter passwords or reusable access tokens.</div>';
+                html += '<div class="fieldDescription">Proxy relays original media through this server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive negotiates with the remote server, then blocks playback because stock Jellyfin cannot issue media-only credentials. Do not enter passwords or reusable access tokens in the template.</div>';
 
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="DownloadImages"'
                     + (instance.DownloadImages ? ' checked' : '') + ' /><span>Download artwork</span></label></div>';
@@ -403,7 +404,7 @@
                         Name: cardField(card, 'Name').trim(),
                         BaseUrl: cardField(card, 'BaseUrl').trim(),
                         Username: cardField(card, 'Username').trim(),
-                        Password: cardField(card, 'Password'),
+                        Password: cardField(card, 'Password') || undefined,
                         BasePath: cardField(card, 'BasePath').trim(),
                         LocalServerUrl: cardField(card, 'LocalServerUrl').trim(),
                         PlaybackMode: cardField(card, 'PlaybackMode') || 'Proxy',
@@ -456,6 +457,7 @@
                     contentType: 'application/json'
                 }).then(function (saved) {
                     state.config = normalize(saved && saved.Instances ? saved : payload);
+                    state.config.Instances.forEach(function (instance) { instance.Password = ''; });
                     renderGeneral();
                     renderInstances();
                     return state.config;
@@ -464,9 +466,10 @@
 
             function remoteCredentials(card) {
                 return {
+                    InstanceId: card.getAttribute('data-instance-id'),
                     BaseUrl: cardField(card, 'BaseUrl').trim(),
                     Username: cardField(card, 'Username').trim(),
-                    Password: cardField(card, 'Password')
+                    Password: cardField(card, 'Password') || undefined
                 };
             }
 

@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 
+using System.Text.Json.Serialization;
+using System.Xml.Serialization;
+
 namespace JellyfinToJellyfin.Configuration;
 
 /// <summary>
@@ -34,7 +37,29 @@ public class SourceInstance
     /// Gets or sets the password for <see cref="Username"/>. It is stored in the plugin configuration and
     /// never written to .strm files or exposed by the plugin API.
     /// </summary>
+    [JsonIgnore]
     public string Password { get; set; } = string.Empty;
+
+    /// <summary>Accepts a password in JSON configuration updates.</summary>
+    [XmlIgnore]
+    [JsonPropertyName("Password")]
+    public string? PasswordInput
+    {
+        set
+        {
+            Password = value ?? string.Empty;
+            HasPasswordInput = true;
+        }
+    }
+
+    internal bool HasPasswordInput { get; private set; }
+
+    internal bool MatchesRemoteAccount(string? baseUrl, string? username)
+        => string.Equals(
+            Services.Remote.RemoteJellyfinClient.NormalizeBaseUrl(BaseUrl),
+            Services.Remote.RemoteJellyfinClient.NormalizeBaseUrl(baseUrl),
+            StringComparison.Ordinal)
+            && string.Equals(Username.Trim(), username?.Trim(), StringComparison.Ordinal);
 
     /// <summary>
     /// Gets or sets the output base path for this instance. When empty, "{DefaultBasePath}/{Id}" is used.
@@ -52,7 +77,7 @@ public class SourceInstance
     public string LocalServerUrl { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the playback mode: Proxy or Direct.
+    /// Gets or sets the playback mode: Proxy, Direct, or fail-closed RemoteAdaptive negotiation.
     /// </summary>
     public string PlaybackMode { get; set; } = "Proxy";
 

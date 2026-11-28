@@ -698,10 +698,12 @@ public sealed class MirrorGenerator
         => imageType == "Backdrop" ? item.HasBackdrop : item.HasImage(imageType);
 
     private string BuildUrl(RemoteItem item, string kind)
-        => _playbackMode == "Direct"
-            ? Configuration.DirectPlaybackUrl.Build(
-                _directMediaUrlTemplate, item.Id!, kind)
-            : $"{_localBaseUrl}/JellyfinToJellyfin/stream/{Uri.EscapeDataString(_instanceId)}/{Uri.EscapeDataString(item.Id!)}?k={kind}";
+        => _playbackMode switch
+        {
+            "Direct" => Configuration.DirectPlaybackUrl.Build(_directMediaUrlTemplate, item.Id!, kind),
+            "RemoteAdaptive" => $"{_localBaseUrl}/JellyfinToJellyfin/adaptive-unavailable",
+            _ => $"{_localBaseUrl}/JellyfinToJellyfin/stream/{Uri.EscapeDataString(_instanceId)}/{Uri.EscapeDataString(item.Id!)}?k={kind}"
+        };
 
     private static IEnumerable<RemoteItem> GetChildren(ILookup<string, RemoteItem> children, RemoteItem item)
         => string.IsNullOrEmpty(item.Id) ? Array.Empty<RemoteItem>() : children[item.Id!];

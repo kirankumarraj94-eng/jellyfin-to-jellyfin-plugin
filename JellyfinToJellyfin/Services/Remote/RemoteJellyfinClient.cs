@@ -76,7 +76,8 @@ public sealed class RemoteJellyfinClient : IDisposable
     /// <param name="username">Remote user name.</param>
     /// <param name="password">Remote password.</param>
     /// <param name="handler">Message handler to use instead of a socket handler.</param>
-    public RemoteJellyfinClient(string baseUrl, string username, string password, HttpMessageHandler? handler)
+    /// <param name="allowRedirects">Whether the default metadata handler follows redirects.</param>
+    public RemoteJellyfinClient(string baseUrl, string username, string password, HttpMessageHandler? handler, bool allowRedirects = true)
     {
         BaseUrl = NormalizeBaseUrl(baseUrl);
         _username = (username ?? string.Empty).Trim();
@@ -87,7 +88,8 @@ public sealed class RemoteJellyfinClient : IDisposable
             ? new HttpClient(new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.None,
-                UseCookies = false
+                UseCookies = false,
+                AllowAutoRedirect = allowRedirects
             })
             {
                 Timeout = TimeSpan.FromSeconds(100)
@@ -226,7 +228,7 @@ public sealed class RemoteJellyfinClient : IDisposable
     {
         var payload = JsonSerializer.Serialize(new { Username = _username, Pw = _password });
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/Users/AuthenticateByName")
+        using var request = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/Users/AuthenticateByName")
         {
             Content = new StringContent(payload, Encoding.UTF8, "application/json")
         };
@@ -393,7 +395,7 @@ public sealed class RemoteJellyfinClient : IDisposable
                   + "?maxWidth=" + maxWidth.ToString(CultureInfo.InvariantCulture)
                   + "&quality=90";
 
-        using var response = await SendAsync(_http, () => new HttpRequestMessage(HttpMethod.Get, url), HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(_http, () => new HttpRequestMessage(HttpMethod.Get, BaseUrl + url), HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             return null;
@@ -408,12 +410,12 @@ public sealed class RemoteJellyfinClient : IDisposable
     /// download or proxy media content.
     /// </summary>
     /// <param name="itemId">Remote Jellyfin item identifier.</param>
-    /// <param name="playbackRequest">Remote playback request.</param>
+    /// <param name="playbackRequest">Remote POST body, or null for a GET probe.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The remote playback negotiation response.</returns>
     public async Task<JsonElement> GetPlaybackInfoAsync(
         string itemId,
-        JsonElement playbackRequest,
+        JsonElement? playbackRequest,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(itemId, out var remoteItemId)
@@ -424,28 +426,25 @@ public sealed class RemoteJellyfinClient : IDisposable
                 nameof(itemId));
         }
 
-        if (playbackRequest.ValueKind != JsonValueKind.Object)
+        if (playbackRequest is { ValueKind: not JsonValueKind.Object })
         {
             throw new ArgumentException(
                 "Playback request must be a JSON object.",
                 nameof(playbackRequest));
         }
 
-        var url = "/Items/"
+        var url = BaseUrl + "/Items/"
             + remoteItemId.ToString("N")
             + "/PlaybackInfo";
 
-        var payload = playbackRequest.GetRawText();
-
         using var response = await SendAsync(
             _http,
-            () => new HttpRequestMessage(HttpMethod.Post, url)
-            {
-                Content = new StringContent(
-                    payload,
-                    Encoding.UTF8,
-                    "application/json")
-            },
+            () => playbackRequest is { } body
+                ? new HttpRequestMessage(HttpMethod.Post, url)
+                {
+                    Content = new StringContent(body.GetRawText(), Encoding.UTF8, "application/json")
+                }
+                : new HttpRequestMessage(HttpMethod.Get, url),
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken).ConfigureAwait(false);
 
@@ -471,7 +470,7 @@ public sealed class RemoteJellyfinClient : IDisposable
 
     private async Task<T?> GetAsync<T>(string relativeUrl, CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(_http, () => new HttpRequestMessage(HttpMethod.Get, relativeUrl), HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(_http, () => new HttpRequestMessage(HttpMethod.Get, BaseUrl + relativeUrl), HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         return await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);

@@ -167,6 +167,21 @@ public sealed class RemoteItemResolver
         }
     }
 
+    internal static bool IsAdaptiveMirror(string? itemPath, PluginConfiguration configuration)
+    {
+        if (string.IsNullOrEmpty(itemPath)
+            || !Path.IsPathFullyQualified(itemPath)
+            || !string.Equals(Path.GetExtension(itemPath), ".strm", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var fullPath = Path.GetFullPath(itemPath);
+        return configuration.Instances.Any(instance => instance.PlaybackMode == "RemoteAdaptive"
+            && instance.Libraries.Any(library => IsWithinDirectory(
+                fullPath, GetLibraryDirectory(configuration, instance, library))));
+    }
+
     private static string GetLibraryDirectory(
         PluginConfiguration configuration,
         SourceInstance instance,

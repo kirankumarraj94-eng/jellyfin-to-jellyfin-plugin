@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using JellyfinToJellyfin.Configuration;
+using JellyfinToJellyfin.Services.Playback;
 using JellyfinToJellyfin.Services.Remote;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Library;
@@ -201,7 +202,15 @@ public sealed class SyncService
                 return report;
             }
 
-            using var client = new RemoteJellyfinClient(instance.BaseUrl, instance.Username, instance.Password);
+            var adaptiveMode = instance.PlaybackMode == "RemoteAdaptive";
+            if (adaptiveMode && !RemoteAdaptiveNegotiator.IsValidBaseUrl(instance.BaseUrl))
+            {
+                report.AddError("RemoteAdaptive requires an HTTPS remote server URL without credentials, query strings or fragments.");
+                return report;
+            }
+
+            using var client = new RemoteJellyfinClient(
+                instance.BaseUrl, instance.Username, instance.Password, handler: null, allowRedirects: !adaptiveMode);
             List<RemoteLibrary> remoteLibraries;
             try
             {

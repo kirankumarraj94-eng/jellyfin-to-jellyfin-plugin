@@ -11,6 +11,10 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="JellyfinToJellyfin.Tests" />
+  </ItemGroup>
+
   <!-- ASP.NET Core (ControllerBase, routing) is provided by the Jellyfin host at runtime. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

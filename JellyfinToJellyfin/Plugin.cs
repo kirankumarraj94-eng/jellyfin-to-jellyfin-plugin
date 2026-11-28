@@ -37,6 +37,26 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public static Plugin? Instance { get; private set; }
 
     /// <inheritdoc />
+    public override void UpdateConfiguration(BasePluginConfiguration configuration)
+    {
+        if (configuration is PluginConfiguration updated)
+        {
+            foreach (var instance in updated.Instances ?? [])
+            {
+                if (!instance.HasPasswordInput && string.IsNullOrEmpty(instance.Password))
+                {
+                    var previous = Configuration.Instances.FirstOrDefault(existing =>
+                        string.Equals(existing.Id, instance.Id, StringComparison.OrdinalIgnoreCase)
+                        && existing.MatchesRemoteAccount(instance.BaseUrl, instance.Username));
+                    instance.Password = previous?.Password ?? string.Empty;
+                }
+            }
+        }
+
+        base.UpdateConfiguration(configuration);
+    }
+
+    /// <inheritdoc />
     public IEnumerable<PluginPageInfo> GetPages()
     {
         return new[]

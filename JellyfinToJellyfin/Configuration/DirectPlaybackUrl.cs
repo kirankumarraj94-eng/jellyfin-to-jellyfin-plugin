@@ -6,7 +6,7 @@ namespace JellyfinToJellyfin.Configuration;
 public static class DirectPlaybackUrl
 {
     public static bool IsValidMode(string? mode)
-        => mode is "Proxy" or "Direct";
+        => mode is "Proxy" or "Direct" or "RemoteAdaptive";
 
     public static string Build(
         string template, string itemId, string kind)
