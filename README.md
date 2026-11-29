@@ -1,6 +1,8 @@
 # Jellyfin to Jellyfin
 
-[![Build](https://github.com/Lowitle/jellyfin-to-jellyfin-plugin/actions/workflows/build.yml/badge.svg)](https://github.com/Lowitle/jellyfin-to-jellyfin-plugin/actions/workflows/build.yml)
+![Jellyfin to Jellyfin — remote library mirroring](assets/jellyfin-to-jellyfin-logo.png)
+
+[![Build](https://github.com/kirankumarraj94-eng/jellyfin-to-jellyfin-plugin/actions/workflows/build.yml/badge.svg)](https://github.com/kirankumarraj94-eng/jellyfin-to-jellyfin-plugin/actions/workflows/build.yml)
 
 A Jellyfin plugin that mirrors the libraries of one or more **remote Jellyfin servers** into your
 local Jellyfin server as a `.strm` tree. Play using the local server relay or a compatible direct delivery mode without keeping a full local copy.
@@ -8,6 +10,22 @@ local Jellyfin server as a `.strm` tree. Play using the local server relay or a 
 It is meant for the common "two servers, one library" case: a source server that holds the files
 (friends/family NAS, seedbox, second home) and a destination server that only needs to browse and
 play them with its own users, libraries and metadata.
+
+## Install from this fork (0.3.2.0 release candidate)
+
+**This fork retains the original plugin ID and is based on [Lowitle's Jellyfin to Jellyfin](https://github.com/Lowitle/jellyfin-to-jellyfin-plugin).** Do not install both forks simultaneously under the same Jellyfin server. Back up your existing DLL, settings and mirrors before switching repositories.
+
+Once the 0.3.2.0 release is published, add the following URL in **Jellyfin Dashboard → Plugins → Repositories**:
+
+```text
+https://raw.githubusercontent.com/kirankumarraj94-eng/jellyfin-to-jellyfin-plugin/main/manifest.json
+```
+
+The manifest is an update feed, not a downloadable DLL: a version entry will only be added after the matching ZIP is published and its actual MD5 checksum computed. **Until the GitHub release exists, use the tested manual installation procedure; a manifest alone cannot install this candidate.**
+
+RemoteAdaptive Android Integrated-player support was validated on official Android 2.7.3, using genuine remote HLS with no local video-byte relay. Its per-source **Enable remote HLS** and **Allow remote account token delivery** opt-ins must be enabled, and the remote server must offer compatible HLS. These links embed a reusable remote account credential in the URL: only enable them on a trusted device over secure networks. LAN HTTP exposes bearer tokens to observers on that network. Keep player logs and network traces private and do not share full URL query strings. The remote Jellyfin server controls its own transcoder lifecycle; this plugin does not guarantee remote encoder cleanup.
+
+See [the Android investigation](docs/ANDROID_INTEGRATED_PLAYER_INVESTIGATION.md) and [public release checklist](docs/PUBLIC_RELEASE_0.3.2.0.md) before publishing.
 
 ## How mirroring and Proxy playback work
 

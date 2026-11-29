@@ -50,6 +50,16 @@ internal static class RemoteAdaptiveNegotiator
         }
 
         var (raw, token) = await RequestAsync(instance, mapping, request, cancellationToken, handler, verifyAccount: true).ConfigureAwait(false);
+        // Android 2.7.x Media3 interprets every HTTP Direct Play source as
+        // HLS, even when Path points to a progressive MP4/MKV stream.
+        // Prefer a real negotiated HLS playlist for the Integrated player.
+        // Other clients continue through the existing direct/HLS path.
+        var androidHls = AndroidIntegratedHlsPlayback.Build(instance, mapping, itemId, request, raw, token);
+        if (androidHls is not null)
+        {
+            return androidHls;
+        }
+
         var direct = RemoteWebDirectPlayback.Build(instance, mapping, itemId, request, raw, token);
         if (direct is not null || publishHls is null || token is null)
         {
