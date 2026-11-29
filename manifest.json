@@ -2,11 +2,11 @@
   {
     "guid": "8f3a1c2e-9b4d-4c6a-8e2f-7d1b5a9c3e4f",
     "name": "Jellyfin to Jellyfin",
-    "description": "Mirrors remote Jellyfin libraries into local .strm trees and proxies playback, without downloading media.",
-    "overview": "Point this plugin at one or more remote Jellyfin servers and it writes .strm/.nfo files plus artwork into a path your own server can index, then streams the original file through the local server so your users can browse and play remote content from your own libraries.",
-    "owner": "Lowitle",
+    "description": "Mirror remote Jellyfin libraries into local .strm/.nfo trees with optional proxy, direct playback, and RemoteAdaptive HLS (including Android Integrated player).",
+    "overview": "Browse selected remote Jellyfin libraries from your own server without downloading media. Proxy mode relays media locally; opt-in Direct and RemoteAdaptive modes negotiate media delivery to compatible players without a local video relay. RemoteAdaptive Android Integrated-player support requires a remote HLS-capable source and explicitly enabled remote-account token delivery. See README for security limitations.",
+    "owner": "kirankumarraj94-eng (fork of Lowitle)",
     "category": "General",
-    "imageUrl": "",
+    "imageUrl": "https://raw.githubusercontent.com/kirankumarraj94-eng/jellyfin-to-jellyfin-plugin/main/assets/jellyfin-to-jellyfin-logo.png",
     "versions": [
       {
         "version": "0.3.1.1",
