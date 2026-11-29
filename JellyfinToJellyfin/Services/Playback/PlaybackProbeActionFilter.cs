@@ -308,6 +308,19 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
                     resolution.Instance, resolution.Mapping!, itemId, request, cancellationToken,
                     publishHls: delivery => PublishHls(context.HttpContext, authenticatedUserId, itemId,
                         resolution.Instance, delivery)).ConfigureAwait(false);
+                // Record only the selected transport class. Media paths and headers can
+                // contain reusable remote account tokens and must never be logged.
+                var selectedSource = playback?.MediaSources?.FirstOrDefault();
+                var selectedTransport = selectedSource is null
+                    ? "unavailable"
+                    : selectedSource.SupportsDirectPlay && selectedSource.Protocol == MediaBrowser.Model.MediaInfo.MediaProtocol.Http
+                        ? "http-direct"
+                        : selectedSource.TranscodingSubProtocol == Jellyfin.Data.Enums.MediaStreamProtocol.hls
+                            ? "remote-hls"
+                            : "other";
+                _logger.LogInformation(
+                    "[J2J-PLAYBACK-DIAG] Negotiated transport={Transport}; sourceCount={Count}; action={Action}.",
+                    selectedTransport, playback?.MediaSources?.Count ?? 0, action.ActionName);
                 return playback is null
                     ? PlaybackProblem(422, "Remote web playback requires a client profile and a compatible remote Direct Play or enabled HLS source.")
                     : new OkObjectResult(playback);
