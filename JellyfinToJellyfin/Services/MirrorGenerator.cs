@@ -119,6 +119,11 @@ public sealed class MirrorGenerator
             await GenerateItemAsync(root, libraryDir, null, childrenByParent, cancellationToken).ConfigureAwait(false);
         }
 
+        if (_dirRenameWarnings > 0 || DuplicatesSkipped > 0)
+        {
+            Warnings.Add($"Mirror path collisions: {_dirRenameWarnings} folder(s) renamed; {DuplicatesSkipped} file claim(s) skipped.");
+        }
+
         if (_removeStaleFiles)
         {
             RemoveStaleFiles(libraryDir, items.Count, cancellationToken);
@@ -551,6 +556,12 @@ public sealed class MirrorGenerator
             return;
         }
 
+        if (_dirRenameWarnings > 0 || DuplicatesSkipped > 0)
+        {
+            Warnings.Add("Stale file cleanup skipped: mirror path collisions made the generated inventory ambiguous.");
+            return;
+        }
+
         string root;
         try
         {
@@ -572,7 +583,12 @@ public sealed class MirrorGenerator
         try
         {
             RejectSymbolicLink(root);
-            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false
+            };
             directories = Directory.EnumerateDirectories(root, "*", options).ToList();
             files = Directory.EnumerateFiles(root, "*", options).ToList();
         }
@@ -601,6 +617,7 @@ public sealed class MirrorGenerator
 
             try
             {
+                RejectSymbolicLink(fullPath);
                 File.Delete(fullPath);
                 StaleRemoved++;
             }
@@ -617,6 +634,7 @@ public sealed class MirrorGenerator
 
             try
             {
+                RejectSymbolicLink(directory);
                 if (!Directory.EnumerateFileSystemEntries(directory).Any())
                 {
                     Directory.Delete(directory);

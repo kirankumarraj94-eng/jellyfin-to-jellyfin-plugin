@@ -12,7 +12,7 @@ namespace JellyfinToJellyfin.Api;
 [ApiController]
 [Route("JellyfinToJellyfin/remote-hls")]
 public sealed class RemoteHlsController(
-    RemoteHlsSessions sessions, ILibraryManager libraries, IUserManager users, RemoteItemResolver resolver) : ControllerBase
+    RemoteHlsSessions sessions, ILibraryManager libraries, IUserManager users, RemoteItemResolver resolver, TrustedLanHlsAccess lanAccess) : ControllerBase
 {
     internal const string CookieName = "j2j-hls";
     internal static string RouteFor(Guid id) => $"/JellyfinToJellyfin/remote-hls/{id:N}/master.m3u8";
@@ -24,11 +24,6 @@ public sealed class RemoteHlsController(
     {
         Response.Headers.CacheControl = "private, no-store";
         Response.Headers["Referrer-Policy"] = "no-referrer";
-        if (!Request.IsHttps)
-        {
-            return NotFound();
-        }
-
         var entry = sessions.Find(id, Request.Cookies[CookieName]);
         var configuration = Plugin.Instance?.Configuration;
         if (entry is null || configuration is null)
@@ -49,6 +44,11 @@ public sealed class RemoteHlsController(
             || source.Id != entry.InstanceId
             || !string.Equals(source.BaseUrl.TrimEnd('/'), entry.Delivery.BaseUrl, StringComparison.Ordinal)
             || !string.Equals(resolution.Mapping?.RemoteItemId, entry.Delivery.RemoteItemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return NotFound();
+        }
+
+        if (!entry.CanRedeem(Request.IsHttps, Request.IsHttps ? null : lanAccess.GetPeer(HttpContext, source)))
         {
             return NotFound();
         }

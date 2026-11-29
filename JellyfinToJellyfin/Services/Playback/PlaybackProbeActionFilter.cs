@@ -1,5 +1,6 @@
 using System.Text.Json;
 using JellyfinToJellyfin.Api;
+using JellyfinToJellyfin.Configuration;
 using MediaBrowser.Model.MediaInfo;
 using MediaBrowser.Model.Session;
 using Microsoft.AspNetCore.Http;
@@ -23,6 +24,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     private readonly RemoteItemResolver _resolver;
     private readonly IDeviceManager _deviceManager;
     private readonly RemoteHlsSessions _hlsSessions;
+    private readonly TrustedLanHlsAccess _lanAccess;
 
     public PlaybackProbeActionFilter(
         ILogger<PlaybackProbeActionFilter> logger,
@@ -30,7 +32,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         IUserManager userManager,
         RemoteItemResolver resolver,
         IDeviceManager deviceManager,
-        RemoteHlsSessions hlsSessions)
+        RemoteHlsSessions hlsSessions, TrustedLanHlsAccess lanAccess)
     {
         _logger = logger;
         _libraryManager = libraryManager;
@@ -38,6 +40,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         _resolver = resolver;
         _deviceManager = deviceManager;
         _hlsSessions = hlsSessions;
+        _lanAccess = lanAccess;
     }
 
     public async Task OnActionExecutionAsync(
@@ -304,7 +307,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
                 var playback = await RemoteAdaptiveNegotiator.NegotiateWebAsync(
                     resolution.Instance, resolution.Mapping!, itemId, request, cancellationToken,
                     publishHls: delivery => PublishHls(context.HttpContext, authenticatedUserId, itemId,
-                        resolution.Instance.Id, delivery)).ConfigureAwait(false);
+                        resolution.Instance, delivery)).ConfigureAwait(false);
                 return playback is null
                     ? PlaybackProblem(422, "Remote web playback requires a client profile and a compatible remote Direct Play or enabled HLS source.")
                     : new OkObjectResult(playback);
@@ -340,15 +343,16 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
     }
 
     private PlaybackInfoResponse? PublishHls(HttpContext context, Guid userId, Guid itemId,
-        string instanceId, RemoteHlsDelivery delivery)
+        SourceInstance source, RemoteHlsDelivery delivery)
     {
         // Jellyfin's trusted proxy middleware normalizes the scheme before MVC runs.
-        if (!context.Request.IsHttps)
+        var lanPeer = context.Request.IsHttps ? null : _lanAccess.GetPeer(context, source);
+        if (!context.Request.IsHttps && lanPeer is null)
         {
             return null;
         }
 
-        var entry = _hlsSessions.Create(userId, itemId, instanceId, delivery);
+        var entry = _hlsSessions.Create(userId, itemId, source.Id, delivery, lanPeer);
         if (entry is null)
         {
             return null;
@@ -358,10 +362,10 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
         context.Response.Cookies.Append(RemoteHlsController.CookieName, entry.Cookie, new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
+            Secure = lanPeer is null,
             SameSite = SameSiteMode.Strict,
             Path = context.Request.PathBase + path,
-            Expires = DateTimeOffset.UtcNow.AddHours(8)
+            Expires = lanPeer is null ? DateTimeOffset.UtcNow.AddHours(8) : DateTimeOffset.UtcNow.AddMinutes(15)
         });
         delivery.Source.Id = itemId.ToString("N");
         delivery.Source.TranscodingUrl = QueryHelpers.AddQueryString(path, "PlaySessionId", entry.Id.ToString("N"));

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Hosting;
 using JellyfinToJellyfin.Services.Playback;
 using JellyfinToJellyfin.Services;
 using JellyfinToJellyfin.Tasks;
@@ -21,6 +22,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<RemoteItemMappingStore>();
         serviceCollection.AddSingleton<RemoteItemResolver>();
 
+        serviceCollection.AddSingleton<IStartupFilter, HlsConnectionCapture>();
+        serviceCollection.AddSingleton<TrustedLanHlsAccess>();
         serviceCollection.AddSingleton<RemoteHlsSessions>();
         serviceCollection.AddHostedService(services => services.GetRequiredService<RemoteHlsSessions>());
         serviceCollection.AddScoped<PlaybackProbeActionFilter>();

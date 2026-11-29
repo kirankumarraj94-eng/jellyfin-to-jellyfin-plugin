@@ -24,12 +24,15 @@ public sealed class RemoteHlsSessions : BackgroundService
     }
 
     internal sealed record Entry(Guid Id, Guid UserId, Guid ItemId, string InstanceId,
-        string Cookie, RemoteHlsDelivery Delivery, DateTimeOffset Expires, bool Activated = false)
+        string Cookie, RemoteHlsDelivery Delivery, DateTimeOffset Expires, LanHlsPeer? LanPeer, bool Activated = false)
     {
+        internal bool CanRedeem(bool isHttps, LanHlsPeer? peer)
+            => LanPeer is null ? isHttps : !isHttps && LanPeer == peer;
+
         public override string ToString() => $"HLS session {Id:N}";
     }
 
-    internal Entry? Create(Guid userId, Guid itemId, string instanceId, RemoteHlsDelivery delivery)
+    internal Entry? Create(Guid userId, Guid itemId, string instanceId, RemoteHlsDelivery delivery, LanHlsPeer? lanPeer = null)
     {
         lock (_allocation)
         {
@@ -45,7 +48,7 @@ public sealed class RemoteHlsSessions : BackgroundService
             }
 
             var entry = new Entry(Guid.NewGuid(), userId, itemId, instanceId,
-                Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), delivery, now.AddMinutes(2));
+                Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), delivery, now.AddMinutes(2), lanPeer);
             return _sessions.TryAdd(entry.Id, entry) ? entry : null;
         }
     }
@@ -62,7 +65,7 @@ public sealed class RemoteHlsSessions : BackgroundService
         while (_sessions.TryGetValue(entry.Id, out var current) && current.Expires > now)
         {
             if (current.Activated || _sessions.TryUpdate(entry.Id,
-                current with { Activated = true, Expires = now.AddHours(8) }, current))
+                current with { Activated = true, Expires = current.LanPeer is null ? now.AddHours(8) : now.AddMinutes(15) }, current))
             {
                 return true;
             }

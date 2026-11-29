@@ -205,6 +205,42 @@ public sealed class MirrorGeneratorTests : IDisposable
     }
 
     [Fact]
+    public async Task StaleCleanupKeepsExistingInventoryWhenMirrorPathsCollide()
+    {
+        var stale = new RemoteItem { Id = "oldmovie", Name = "Old Movie", Type = "Movie" };
+        await Mirror(stale);
+        var first = new RemoteItem { Id = "aaaaaaaa", Name = "Duplicate", Type = "Movie" };
+        var second = new RemoteItem { Id = "bbbbbbbb", Name = "Duplicate", Type = "Movie" };
+        var result = await Mirror(downloadImages: false, removeStaleFiles: true, first, second);
+
+        Assert.True(File.Exists(Path.Combine(_root, "Old Movie", "Old Movie.strm")));
+        Assert.Equal(0, result.StaleRemoved);
+        Assert.Contains(result.Warnings, warning => warning.Contains("1 folder(s) renamed", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, warning => warning.Contains("generated inventory ambiguous", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StaleCleanupNeverTraversesLinkedFolders()
+    {
+        var outside = Directory.CreateTempSubdirectory();
+        try
+        {
+            var unrelated = Path.Combine(outside.FullName, "Other.strm");
+            await File.WriteAllTextAsync(unrelated, "untouched");
+            Directory.CreateSymbolicLink(Path.Combine(_root, "Linked"), outside.FullName);
+            var item = new RemoteItem { Id = "movie1", Name = "Keep", Type = "Movie" };
+
+            var result = await Mirror(downloadImages: false, removeStaleFiles: true, item);
+            Assert.Equal("untouched", await File.ReadAllTextAsync(unrelated));
+            Assert.Equal(0, result.StaleRemoved);
+        }
+        finally
+        {
+            outside.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task StaleFiles_AreKept_WhenDisabled()
     {
         var heat = new RemoteItem { Id = "movie1", Name = "Heat", Type = "Movie", ProductionYear = 1995 };

@@ -106,6 +106,10 @@ public class SourceInstance
 
     public bool EnableRemoteHls { get; set; }
 
+    public bool AllowRemoteHlsOnTrustedLanHttp { get; set; }
+
+    public string TrustedLanHttpSubnets { get; set; } = string.Empty;
+
     public bool ProtectDirectBandwidth { get; set; }
 
     public bool RequireProxyLink { get; set; }

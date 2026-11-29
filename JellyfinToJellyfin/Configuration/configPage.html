@@ -331,6 +331,10 @@
                 html += '<div><label><input type="checkbox" data-field="EnableRemoteHls"'
                     + (instance.EnableRemoteHls ? ' checked' : '') + ' /> Allow experimental remote HLS for Jellyfin Web</label></div>';
                 html += '<div class="fieldDescription">Requires token delivery and a same-origin Skylan Web client. The remote server must permit cross-origin HLS requests.</div>';
+                html += '<div><label><input type="checkbox" data-field="AllowRemoteHlsOnTrustedLanHttp"'
+                    + (instance.AllowRemoteHlsOnTrustedLanHttp ? ' checked' : '') + ' /> Allow remote HLS over trusted LAN HTTP</label></div>';
+                html += textField('TrustedLanHttpSubnets', 'Trusted LAN HTTP client subnets', instance.TrustedLanHttpSubnets, '192.168.20.0/24');
+                html += '<div class="fieldDescription">Comma-separated private IPv4 CIDRs. HTTP exposes cookies and the remote token to observers. Use only on a private network isolated from proxies and public ingress.</div>';
                 html += '<div><label><input type="checkbox" data-field="ProtectDirectBandwidth"'
                     + (instance.ProtectDirectBandwidth ? ' checked' : '') + ' /> Block Skylan relay for Direct playback</label></div>';
                 html += '<div><label><input type="checkbox" data-field="RequireProxyLink"'
@@ -421,6 +425,8 @@
                         PlaybackMode: cardField(card, 'PlaybackMode') || 'Proxy',
                         AllowRemoteAccountTokenDelivery: cardChecked(card, 'AllowRemoteAccountTokenDelivery'),
                         EnableRemoteHls: cardChecked(card, 'EnableRemoteHls'),
+                        AllowRemoteHlsOnTrustedLanHttp: cardChecked(card, 'AllowRemoteHlsOnTrustedLanHttp'),
+                        TrustedLanHttpSubnets: cardField(card, 'TrustedLanHttpSubnets').trim(),
                         ProtectDirectBandwidth: cardChecked(card, 'ProtectDirectBandwidth'),
                         RequireProxyLink: cardChecked(card, 'RequireProxyLink'),
                         DirectMediaUrlTemplate: cardField(card, 'DirectMediaUrlTemplate').trim(),

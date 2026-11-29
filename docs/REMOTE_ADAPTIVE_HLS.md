@@ -2,7 +2,7 @@
 
 RemoteAdaptive prefers the existing authenticated Direct Play path. If the remote server supplies an eligible video HLS plan and the additional HLS option is enabled, Skylan can return a player-facing redirect to the stock remote transcoder. The remote Jellyfin server serves every playlist and media byte. The central plugin never opens the authenticated master URL itself.
 
-Enable **Allow remote account token delivery to web clients** and **Allow experimental remote HLS for Jellyfin Web** for a single source using an authorized, dedicated non-admin account. Both options default off. The remote server must already permit the Web origin's HLS requests. The Web client and Skylan API must share an origin and Skylan must see HTTPS, including when TLS terminates at a trusted reverse proxy. The existing RemoteAdaptive STRM placeholders remain inert and native fallback stays blocked.
+Enable **Allow remote account token delivery to web clients** and **Allow experimental remote HLS for Jellyfin Web** for a single source using an authorized, dedicated non-admin account. Both options default off. The remote server must already permit the Web origin's HLS requests. The Web client and Skylan API must share an origin and Skylan normally requires effective HTTPS, including when TLS terminates at a trusted reverse proxy. Direct LAN HTTP has a separate per-instance opt-in and network requirements below. The existing RemoteAdaptive STRM placeholders remain inert and native fallback stays blocked.
 
 ## Playback and lifecycle
 
@@ -18,6 +18,22 @@ Enable **Allow remote account token delivery to web clients** and **Allow experi
 2. In Jellyfin **Dashboard → Networking → Known proxies**, enter the IP of the immediate HTTP peer as Jellyfin sees it. For colocated connector and Jellyfin processes that may be `127.0.0.1`. For separate containers it is usually the connector's private container IP, or the immediate reverse proxy or NAT peer if present. Use a stable address. Save and restart Jellyfin. The corresponding setting is `KnownProxies` in `network.xml`, for example `<KnownProxies><string>172.20.0.5</string></KnownProxies>`. Substitute the verified peer address.
 3. The trusted ingress must set or sanitize `X-Forwarded-Proto: https` for public HTTPS requests and preserve the public host. If another proxy sits between the tunnel and Jellyfin, configure that proxy to forward the effective public protocol from its trusted upstream. Restrict direct network access to Jellyfin's HTTP origin port, including access from untrusted containers. Limit Known proxies to your own forwarding hops. Cloudflare's public edge ranges do not identify the local connector peer.
 4. Jellyfin's forwarded-headers middleware processes the trusted scheme before MVC. The plugin uses only `Request.IsHttps` for both issuance and redemption and always issues a Secure cookie. A missing or ignored forwarded scheme leaves HLS unavailable. The plugin does not read `X-Forwarded-Proto` or `CF-Visitor` itself.
+
+## Optional trusted LAN HTTP
+
+For a source with RemoteAdaptive HLS already enabled, turn on **Allow remote HLS over trusted LAN HTTP** (`AllowRemoteHlsOnTrustedLanHttp`) and set **Trusted LAN HTTP client subnets** (`TrustedLanHttpSubnets`) to the smallest private IPv4 CIDRs required. The HTTP setting defaults off and an empty subnet list grants no access. For `http://192.168.20.145:8096`, use the actual CIDR for that listener and the approved clients, for example `192.168.20.0/24` if that is the isolated client subnet.
+
+The plugin captures the original TCP peer before Jellyfin processes forwarding headers. LAN issuance and redemption require an unchanged peer in the configured subnet, a literal private IPv4 URL matching Jellyfin's local listener address and port, and no forwarding headers. Jellyfin's configured proxy IPs or CIDRs are excluded. Hostname-based Known proxies entries fail closed for LAN HTTP because their peer address cannot be classified reliably by this check. The HTTPS path continues to use Jellyfin's effective HTTPS scheme.
+
+Use a direct listener on the trusted network, such as a host-network listener. Address or port translation that causes the URL to differ from the listener, a DNS-name URL, and a reverse-proxied HTTP request do not qualify. Use HTTPS for those paths. Firewall the listener so public ingress, forwarded ports, untrusted devices and reverse proxies cannot reach it as a trusted client. A header-free intermediary that occupies an allowed client address is indistinguishable from that client at the HTTP layer. Trust only subnets under your control, keep intermediaries out of them, and use HTTPS if those network guarantees are unavailable.
+
+An HTTP redirect cookie is deliberately missing Secure so browsers can send it on that HTTP origin. It remains HttpOnly, SameSite Strict, scoped to its individual redirect path, and expires after at most 15 minutes. The server binds the session to the issuing peer and host/port and rechecks authorization on redemption. A TLS-issued cookie cannot redeem over HTTP. HTTP exposes local credentials, cookies and the authenticated redirect Location to network observers or on-path tampering. The remote token can be reused directly even after the local cookie expires. Use HTTPS whenever possible and revoke the dedicated remote device token after suspected exposure.
+
+The remote master, variant, init and segment URLs still use HTTPS. The media server must allow the actual LAN HTTP page origin in its existing CORS policy. This option adds no media relay, transcoding on Skylan, or change to the remote server.
+
+## Mirror collision and cleanup behavior
+
+Duplicate mirror warnings summarize renamed folders and skipped file claims in addition to the bounded per-path warnings. A collision can make the inventory incomplete, so stale deletion is skipped for that run. Cleanup also aborts on inaccessible enumeration and rechecks links before deleting. These changes apply within the mapped mirror root and do not change library selection or deduplicate across libraries.
 
 ## Stop actions and track behavior
 
@@ -77,3 +93,7 @@ The production opt-ins remain off by default. Verify the intended browser and or
 ## World Cinema library mapping
 
 Create or select a separate Jellyfin **Movies** library named **World Cinema**. In the existing JellyfinToJellyfin mapping, choose the JellyFinOfHUOC movie source and set its target to that local library. Run the existing instance sync and standard library scan in the intended environment. This uses the normal mapping and sidecar path and introduces no language classification or cross-library deduplication.
+
+### LAN HTTP verification
+
+The LAN follow-up passed 333 tests, including the existing 313-test baseline. The Release build completed with zero warnings and errors. ConfigCheck, page lint, the redirect contract and Chromium transport fixture passed. An isolated Jellyfin 12.4.0 server accepted an opted-in private IPv4 client over its direct HTTP listener, issued a route-scoped HttpOnly/SameSite Strict cookie, and returned an empty 307 to a real HTTPS Jellyfin remote. The remote returned its master and CORS header for the LAN origin. Disabled HTTP, spoofed forwarding, a mismatched host, missing cookies and stopped-cookie replay were rejected. Trusted-forwarded HTTPS and native local Range playback still passed. This follow-up did not exercise the production LAN, Cloudflare Tunnel, or full stock-Web decoding from a LAN HTTP page.
