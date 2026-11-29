@@ -36,10 +36,17 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          if [ "$version" != "0.3.2.0" ]; then
-            echo "This release-candidate workflow expects version 0.3.2.0; update the project version before another release" >&2
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a four-part version tag (vX.Y.Z.W), got: $TAG" >&2
             exit 1
           fi
+          for prop in Version AssemblyVersion FileVersion; do
+            actual="$(dotnet msbuild JellyfinToJellyfin/JellyfinToJellyfin.csproj -getProperty:"$prop" | tr -d '\r' | tail -n 1)"
+            if [ "$actual" != "$version" ]; then
+              echo "Version mismatch: $prop=$actual but release tag is $version" >&2
+              exit 1
+            fi
+          done
           echo "value=${version}" >> "$GITHUB_OUTPUT"
           echo "archive=jellyfin-to-jellyfin-plugin_${version}.zip" >> "$GITHUB_OUTPUT"
 
@@ -57,7 +64,9 @@ jobs:
         run: |
           set -euo pipefail
           cd JellyfinToJellyfin/bin/Release/net9.0
-          zip -j "$GITHUB_WORKSPACE/${{ steps.version.outputs.archive }}" JellyfinToJellyfin.dll
+          test -s "$GITHUB_WORKSPACE/assets/jellyfin-to-jellyfin-logo.png"
+          zip -j "$GITHUB_WORKSPACE/${{ steps.version.outputs.archive }}" JellyfinToJellyfin.dll "$GITHUB_WORKSPACE/assets/jellyfin-to-jellyfin-logo.png"
+          unzip -l "$GITHUB_WORKSPACE/${{ steps.version.outputs.archive }}"
           cd "$GITHUB_WORKSPACE"
           md5sum "${{ steps.version.outputs.archive }}" | cut -d' ' -f1 > checksum.txt
           echo "checksum=$(cat checksum.txt)" >> "$GITHUB_OUTPUT"
