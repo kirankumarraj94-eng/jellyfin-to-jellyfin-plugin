@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/kirankumarraj94-eng/jellyfin-to-jellyfin-plugin/main/assets/jellyfin-to-jellyfin-logo.png",
     "versions": [
       {
+        "version": "0.3.2.1",
+        "changelog": "Release 0.3.2.1",
+        "targetAbi": "10.11.6.0",
+        "sourceUrl": "https://github.com/kirankumarraj94-eng/jellyfin-to-jellyfin-plugin/releases/download/v0.3.2.1/jellyfin-to-jellyfin-plugin_0.3.2.1.zip",
+        "checksum": "4b8930e6b57632e483994851217b3075",
+        "timestamp": "2026-11-29T06:25:06Z"
+      },
+      {
         "version": "0.3.2.0",
         "changelog": "Android Integrated-player HLS compatibility, improved remote playback, cross-platform validation, and plugin branding.",
         "targetAbi": "10.11.6.0",
