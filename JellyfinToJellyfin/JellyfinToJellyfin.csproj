@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
-    <Version>0.3.2.0</Version>
+    <Version>0.3.2.1</Version>
     <RootNamespace>JellyfinToJellyfin</RootNamespace>
     <AssemblyName>JellyfinToJellyfin</AssemblyName>
     <Nullable>enable</Nullable>
