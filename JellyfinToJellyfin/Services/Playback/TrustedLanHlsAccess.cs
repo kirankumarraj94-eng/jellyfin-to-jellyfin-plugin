@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using JellyfinToJellyfin.Configuration;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Configuration;
@@ -43,7 +44,8 @@ public sealed class TrustedLanHlsAccess(IServerConfigurationManager configuratio
             || name.Equals("True-Client-IP", StringComparison.OrdinalIgnoreCase)
             || name.Equals("X-Real-IP", StringComparison.OrdinalIgnoreCase));
 
-    internal static LanHlsPeer? EvaluateHttpPeer(HttpContext context, SourceInstance source, IEnumerable<string> proxies)
+    internal static LanHlsPeer? EvaluateHttpPeer(HttpContext context, SourceInstance source, IEnumerable<string> proxies,
+        Func<IPAddress, IPNetwork?>? findListenerNetwork = null)
     {
         if (!source.AllowRemoteHlsOnTrustedLanHttp
             || !string.Equals(context.Request.Scheme, "http", StringComparison.OrdinalIgnoreCase)
@@ -54,8 +56,7 @@ public sealed class TrustedLanHlsAccess(IServerConfigurationManager configuratio
             || !IPAddress.TryParse(context.Request.Host.Host, out var host)
             || !IsPrivateV4(host)
             || context.Connection.LocalIpAddress is not { } listener
-            || !host.Equals(Normalize(listener))
-            || (context.Request.Host.Port ?? 80) != context.Connection.LocalPort
+            || !IsPrivateV4(Normalize(listener))
             || !TryParseSubnets(source.TrustedLanHttpSubnets, out var subnets))
         {
             return null;
@@ -66,6 +67,33 @@ public sealed class TrustedLanHlsAccess(IServerConfigurationManager configuratio
             || !subnets.Any(subnet => subnet.Contains(peer) && subnet.Contains(host)))
         {
             return null;
+        }
+
+        var direct = host.Equals(Normalize(listener))
+            && (context.Request.Host.Port ?? 80) == context.Connection.LocalPort;
+        if (!string.IsNullOrWhiteSpace(source.TrustedLanHttpOrigins))
+        {
+            if (!TryParseOrigins(source.TrustedLanHttpOrigins, out var origins)
+                || !origins.Contains(new HostString(host.ToString(), context.Request.Host.Port ?? 80)))
+            {
+                return null;
+            }
+        }
+        else if (!direct)
+        {
+            return null;
+        }
+
+        if (!direct)
+        {
+            // Published ports are eligible only when the original client survives translation.
+            // A bridge gateway, userland proxy, or another container on the listener network
+            // cannot vouch for a client hidden behind it.
+            var listenerNetwork = (findListenerNetwork ?? FindListenerNetwork)(Normalize(listener));
+            if (listenerNetwork is null || listenerNetwork.Value.Contains(peer))
+            {
+                return null;
+            }
         }
 
         return new LanHlsPeer(peer, context.Request.Host);
@@ -91,6 +119,61 @@ public sealed class TrustedLanHlsAccess(IServerConfigurationManager configuratio
         }
 
         return subnets.Count > 0;
+    }
+
+    internal static bool TryParseOrigins(string? value, out HashSet<HostString> origins)
+    {
+        origins = [];
+        foreach (var entry in (value ?? "").Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (!Uri.TryCreate(entry, UriKind.Absolute, out var origin)
+                || origin.Scheme != Uri.UriSchemeHttp
+                || origin.AbsolutePath != "/" || origin.Query.Length != 0 || origin.Fragment.Length != 0
+                || origin.UserInfo.Length != 0 || entry.IndexOfAny(['\\', '?', '#']) >= 0
+                || !IPAddress.TryParse(origin.Host, out var address) || !IsPrivateV4(address)
+                || origin.Port <= 0
+                || !(string.Equals(entry.TrimEnd('/'), $"http://{address}:{origin.Port}", StringComparison.OrdinalIgnoreCase)
+                    || (origin.Port == 80 && string.Equals(entry.TrimEnd('/'), $"http://{address}", StringComparison.OrdinalIgnoreCase))))
+            {
+                return false;
+            }
+
+            origins.Add(new HostString(address.ToString(), origin.Port));
+        }
+
+        return origins.Count > 0;
+    }
+
+    private static IPNetwork? FindListenerNetwork(IPAddress listener)
+    {
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                foreach (var address in adapter.GetIPProperties().UnicastAddresses)
+                {
+                    if (!address.Address.Equals(listener) || address.PrefixLength is < 1 or > 31)
+                    {
+                        continue;
+                    }
+
+                    var network = address.Address.GetAddressBytes();
+                    for (var index = 0; index < network.Length; index++)
+                    {
+                        var bits = Math.Clamp(address.PrefixLength - (index * 8), 0, 8);
+                        network[index] &= (byte)(0xff << (8 - bits));
+                    }
+
+                    return new IPNetwork(new IPAddress(network), address.PrefixLength);
+                }
+            }
+        }
+        catch (NetworkInformationException)
+        {
+            // No verified listener network means translated requests stay closed.
+        }
+
+        return null;
     }
 
     private static bool IsKnownProxy(IPAddress peer, IEnumerable<string> proxies)

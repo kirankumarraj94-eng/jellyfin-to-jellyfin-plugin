@@ -79,6 +79,51 @@ public sealed class TrustedLanHlsAccessTests
     }
 
     [Fact]
+    public void PublishedPortRequiresExactOptInAndVerifiedOriginalClient()
+    {
+        var context = Request(host: "192.168.50.145:18096");
+        context.Connection.LocalIpAddress = IPAddress.Parse("172.22.0.3");
+        context.Connection.LocalPort = 8096;
+        var source = Source();
+        IPNetwork? ListenerNetwork(IPAddress listener) => listener.Equals(IPAddress.Parse("172.22.0.3"))
+            ? IPNetwork.Parse("172.22.0.0/16") : null;
+
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, [], ListenerNetwork));
+        source.TrustedLanHttpOrigins = "http://192.168.50.145:8096";
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, [], ListenerNetwork));
+        source.TrustedLanHttpOrigins = "http://192.168.50.145:18096";
+        Assert.NotNull(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, [], ListenerNetwork));
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, [], _ => null));
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, ["192.168.50.10"], ListenerNetwork));
+
+        context.Request.Headers["X-Forwarded-For"] = "192.168.50.10";
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, [], ListenerNetwork));
+    }
+
+    [Fact]
+    public void PublishedPortRejectsBridgeGatewayEvenWithOverbroadClientSubnet()
+    {
+        var context = Request(peer: "172.22.0.1", host: "172.30.0.10:8096");
+        context.Connection.LocalIpAddress = IPAddress.Parse("172.22.0.3");
+        var source = Source();
+        source.TrustedLanHttpSubnets = "172.16.0.0/12";
+        source.TrustedLanHttpOrigins = "http://172.30.0.10:8096";
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, [], _ => IPNetwork.Parse("172.22.0.0/16")));
+    }
+
+    [Theory]
+    [InlineData("http://192.168.50.10:8096", true)]
+    [InlineData("http://192.168.50.10, http://192.168.50.11:8096/", true)]
+    [InlineData("https://192.168.50.10:8096", false)]
+    [InlineData("http://jellyfin.example:8096", false)]
+    [InlineData("http://203.0.113.10:8096", false)]
+    [InlineData("http://192.168.50.10:8096/path", false)]
+    [InlineData("http://192.168.50.10:8096?", false)]
+    [InlineData("http://account@192.168.50.10:8096", false)]
+    public void ParsesOnlyExplicitPrivateHttpOrigins(string value, bool accepted)
+        => Assert.Equal(accepted, TrustedLanHlsAccess.TryParseOrigins(value, out _));
+
+    [Fact]
     public async Task CookiesStayBoundToTheSessionTransportPeerAndOrigin()
     {
         var peer = TrustedLanHlsAccess.EvaluateHttpPeer(Request(), Source(), [])!;

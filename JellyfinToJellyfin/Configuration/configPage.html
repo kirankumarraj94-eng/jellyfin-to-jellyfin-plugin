@@ -346,10 +346,14 @@
                 html += '<div><label><input type="checkbox" data-field="EnableRemoteHls"'
                     + (instance.EnableRemoteHls ? ' checked' : '') + ' /> Enable remote HLS playback for Jellyfin Web</label></div>';
                 html += '<div class="fieldDescription">Requires token delivery, a compatible browser, and remote CORS support. Use HTTPS unless you explicitly enable the trusted LAN HTTP option below.</div>';
-                html += '<div><label><input type="checkbox" data-field="AllowRemoteHlsOnTrustedLanHttp"'
-                    + (instance.AllowRemoteHlsOnTrustedLanHttp ? ' checked' : '') + ' /> Allow remote HLS over trusted LAN HTTP</label></div>';
-                html += textField('TrustedLanHttpSubnets', 'Trusted LAN HTTP client subnets', instance.TrustedLanHttpSubnets, 'Private IPv4 CIDRs, separated by commas');
-                html += '<div class="fieldDescription">Requires a direct listener on an isolated trusted LAN. HTTP exposes cookies and remote tokens to network observers.</div></div>';
+                html += '<div class="checkboxContainer"><label class="emby-checkbox-label">'
+                    + '<input type="checkbox" is="emby-checkbox" data-field="AllowRemoteHlsOnTrustedLanHttp"'
+                    + (instance.AllowRemoteHlsOnTrustedLanHttp ? ' checked' : '') + ' /><span>Allow remote HLS over trusted LAN HTTP</span></label></div>';
+                html += '<div class="fieldDescription">HTTP authentication traffic and session cookies are unencrypted. Use only on an isolated trusted LAN.</div>';
+                html += '<div class="trusted-lan-http-settings"' + (instance.AllowRemoteHlsOnTrustedLanHttp ? '' : ' hidden') + '>';
+                html += textField('TrustedLanHttpSubnets', 'Trusted LAN HTTP client subnets', instance.TrustedLanHttpSubnets, '192.168.50.0/24');
+                html += textField('TrustedLanHttpOrigins', 'Trusted LAN HTTP origins', instance.TrustedLanHttpOrigins, 'http://192.168.50.10:8096');
+                html += '<div class="fieldDescription">Separate entries with commas. For Docker published ports, enter the exact browser origin. Leave origins blank to require a direct listener. The original client address must still be in an approved subnet.</div></div></div>';
 
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="DownloadImages"'
                     + (instance.DownloadImages ? ' checked' : '') + ' /><span>Download artwork</span></label></div>';
@@ -436,6 +440,7 @@
                         EnableRemoteHls: cardChecked(card, 'EnableRemoteHls'),
                         AllowRemoteHlsOnTrustedLanHttp: cardChecked(card, 'AllowRemoteHlsOnTrustedLanHttp'),
                         TrustedLanHttpSubnets: cardField(card, 'TrustedLanHttpSubnets').trim(),
+                        TrustedLanHttpOrigins: cardField(card, 'TrustedLanHttpOrigins').trim(),
                         ProtectDirectBandwidth: cardChecked(card, 'ProtectDirectBandwidth'),
                         RequireProxyLink: cardChecked(card, 'RequireProxyLink'),
                         DirectMediaUrlTemplate: cardField(card, 'DirectMediaUrlTemplate').trim(),
@@ -736,7 +741,13 @@
                 el('refreshStatus').addEventListener('click', pollStatus);
 
                 el('instances').addEventListener('change', function (event) {
-                    if (event.target.getAttribute('data-field') !== 'PlaybackMode') {
+                    var field = event.target.getAttribute('data-field');
+                    if (field === 'AllowRemoteHlsOnTrustedLanHttp') {
+                        event.target.closest('.instance-card').querySelector('.trusted-lan-http-settings').hidden = !event.target.checked;
+                        return;
+                    }
+
+                    if (field !== 'PlaybackMode') {
                         return;
                     }
 

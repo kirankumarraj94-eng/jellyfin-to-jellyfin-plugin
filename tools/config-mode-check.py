@@ -15,7 +15,8 @@ stub = """<script>
             AllowRemoteAccountTokenDelivery: true,
             EnableRemoteHls: true,
             AllowRemoteHlsOnTrustedLanHttp: true,
-            TrustedLanHttpSubnets: '192.168.50.0/24'
+            TrustedLanHttpSubnets: '192.168.50.0/24',
+            TrustedLanHttpOrigins: 'http://192.168.50.10:8096'
         }, {Id: 'legacy'}]
     };
     var lastSaved;
@@ -62,6 +63,15 @@ with sync_playwright() as playwright:
     assert section("RemoteAdaptive").get_by_text("Allow remote access token delivery to web clients").is_visible()
     assert legacy.locator('[data-playback-mode="Proxy"]').is_visible()
 
+    lan = card.locator('[data-field="AllowRemoteHlsOnTrustedLanHttp"]')
+    origins = card.locator('[data-field="TrustedLanHttpOrigins"]')
+    assert origins.is_visible()
+    lan.uncheck()
+    assert not origins.is_visible()
+    lan.check()
+    assert origins.is_visible()
+    assert origins.input_value() == "http://192.168.50.10:8096"
+
     select.select_option("Proxy")
     visible_mode("Proxy")
     page.get_by_role("button", name="Save", exact=True).click()
@@ -71,6 +81,7 @@ with sync_playwright() as playwright:
     assert saved[0]["DirectMediaUrlTemplate"] == "https://media.example.com/authorized/{itemId}"
     assert saved[0]["ProtectDirectBandwidth"] is False
     assert saved[0]["TrustedLanHttpSubnets"] == "192.168.50.0/24"
+    assert saved[0]["TrustedLanHttpOrigins"] == "http://192.168.50.10:8096"
     for key in ("RequireProxyLink", "AllowRemoteAccountTokenDelivery", "EnableRemoteHls",
                 "AllowRemoteHlsOnTrustedLanHttp"):
         assert saved[0][key] is True

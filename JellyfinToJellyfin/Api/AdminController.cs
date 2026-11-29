@@ -122,6 +122,13 @@ public sealed class AdminController : ControllerBase
                 return BadRequest("Trusted LAN HTTP requires comma-separated private IPv4 CIDRs.");
             }
 
+            if (instance.PlaybackMode == "RemoteAdaptive" && instance.AllowRemoteHlsOnTrustedLanHttp
+                && !string.IsNullOrWhiteSpace(instance.TrustedLanHttpOrigins)
+                && !Services.Playback.TrustedLanHlsAccess.TryParseOrigins(instance.TrustedLanHttpOrigins, out _))
+            {
+                return BadRequest("Trusted LAN HTTP origins must be comma-separated HTTP origins with private IPv4 addresses and optional ports.");
+            }
+
             if (instance.PlaybackMode == "Direct")
             {
                 try

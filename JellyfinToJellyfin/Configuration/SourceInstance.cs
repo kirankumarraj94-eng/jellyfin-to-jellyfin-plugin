@@ -110,6 +110,8 @@ public class SourceInstance
 
     public string TrustedLanHttpSubnets { get; set; } = string.Empty;
 
+    public string TrustedLanHttpOrigins { get; set; } = string.Empty;
+
     public bool ProtectDirectBandwidth { get; set; }
 
     public bool RequireProxyLink { get; set; }
