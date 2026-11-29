@@ -36,11 +36,22 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#v}"
+          if [ "$version" != "0.3.2.0" ]; then
+            echo "This release-candidate workflow expects version 0.3.2.0; update the project version before another release" >&2
+            exit 1
+          fi
           echo "value=${version}" >> "$GITHUB_OUTPUT"
           echo "archive=jellyfin-to-jellyfin-plugin_${version}.zip" >> "$GITHUB_OUTPUT"
 
-      - name: Build plugin
-        run: dotnet build JellyfinToJellyfin/JellyfinToJellyfin.csproj -c Release
+      - name: Verify release candidate
+        run: |
+          set -euo pipefail
+          dotnet restore JellyfinToJellyfin.sln
+          dotnet build JellyfinToJellyfin.sln -c Release --no-restore
+          dotnet test JellyfinToJellyfin.sln -c Release --no-build
+          dotnet run --project tools/ConfigCheck/ConfigCheck.csproj -c Release --no-restore
+          node tools/page-lint.js
+          git diff --check
 
       - name: Package archive
         run: |
