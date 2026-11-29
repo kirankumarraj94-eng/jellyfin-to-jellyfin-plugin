@@ -1,6 +1,13 @@
 # Official Android Integrated-player compatibility investigation
 
-Status: **investigation only — not fixed or deployed**. This branch is based on the consolidated main commit `a4149249b655559695508620eabf4167685be0a4`.
+Status: **working release candidate**, confirmed by the operator on Jellyfin Android 2.7.3 Integrated player over public HTTPS and trusted LAN HTTP (29 November 2026). The implementation is in PR #7 and is not yet a tagged release. The original investigation began from main commit `a4149249b655559695508620eabf4167685be0a4`.
+
+## Confirmed compatibility resolution
+
+Jellyfin Android 2.7.3's `QueueManager.createVideoMediaSource` forces `MimeTypes.APPLICATION_M3U8` for `MediaProtocol.HTTP` Direct Play. The old plugin supplied a progressive MP4/MKV stream, leading to `Input does not start with the #EXTM3U header`. PR #7, guarded by `RemoteAdaptive`, `EnableRemoteHls` and `AllowRemoteAccountTokenDelivery`, instead selects a validated **actual remote HLS playlist** for device profile name `Jellyfin for Android`, with no local media-byte relay. Real-device server log: `Negotiated transport=android-remote-hls; sourceCount=1; action=GetPostedPlaybackInfo`.
+
+Validated by operator: Chrome desktop, official Android Integrated player, Moonfin Android, official Android TV and Moonfin Android TV on public HTTPS and local HTTP; track switching also works. 351/351 automated tests passed before release version bump. Seeking is not explicitly verified. Remote transcoder cleanup is not controlled or verified because source Jellyfin is not administered by the operator; it was explicitly scoped out as a release blocker. **Do not claim automatic remote cleanup.** This transport delivers a bearer account token in the remote playlist URL: only opt in for trusted clients; do not publish raw player logs, full media URLs, or credentials. See `PUBLIC_RELEASE_0.3.2.0.md`.
+
 
 ## Production observations (operator-reported)
 
