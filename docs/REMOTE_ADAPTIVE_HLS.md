@@ -54,7 +54,7 @@ External subtitles are not projected for HLS. They use a separate authenticated 
 | Remote encoding and remux | A real Jellyfin 12.4 server transcoded generated MPEG-4/AAC media to fMP4 HLS with FFmpeg. Chromium decoded it in stock Web after the plugin redirect. Remux was not separately exercised. |
 | Seeking and bitrate | The real remote honored the bitrate cap in its negotiated plan. Chromium decoded and sought beyond 9 seconds in stock Web after the redirect. Mid-playback quality changes remain unverified. |
 | Audio and subtitles | Stock Web switched to the second audio track, negotiated a new remote HLS session, and requested cleanup of the old one. A requested subtitle requires a remote burn-in plan. The 12.4 API applies track indexes only when the request identifies the matching remote media source. For explicit choices, the plugin binds that field to the verified remote item mapping and checks the returned audio index. Jellyfin Web requests new PlaybackInfo when switching audio during transcoding. Each returned HLS plan has its own local and remote session IDs. External HLS subtitle delivery, audio-only HLS and live TV are outside this implementation. |
-| Safari and mobile | Native HLS redirect, cookies, CORS and seek behavior need device validation. The browser fixture does not establish their compatibility. |
+| Safari | Native HLS redirect, cookies, CORS and seek behavior remain unverified. See the production matrix below for Android Chrome and native Jellyfin clients. |
 | Reporting | Native local session endpoints are preserved. Stock Web emitted native start, progress and stop reports and a stop-encoding request on audio switch. Tracearr interpretation remains unverified. |
 | Other modes | Proxy, Protected Direct and native local playback retain their paths. |
 
@@ -92,7 +92,7 @@ To repeat the API-level browser diagnostic against an isolated local Jellyfin se
 
 For the full release gate, include the stock Web assets when starting the isolated local server. Set `J2J_WEB_FIXTURE_PASSWORD` to the disposable local user's password and, if needed, set `J2J_WEB_FIXTURE_USER` to its username. Run `python3 tools/hls-stock-web-check.py https://127.0.0.1:18444 <local-item-id> https://localhost:18443`. Use a mapped generated movie with two audio tracks, automatic selection of the first, and enough duration to seek to 9 seconds. The runner logs in, opens the item in stock Web, plays it, seeks, switches tracks, and waits for native stop reporting. The local and remote servers are both loopback fixtures.
 
-The production opt-ins remain off by default. Verify the intended browser and origin through the actual Cloudflare Tunnel before enabling HLS. Mobile and Safari, Tracearr, external HLS subtitles, remux, and live or audio-only HLS are outside this verification.
+The production opt-ins remain off by default. Verify the intended browser and origin through your ingress before enabling HLS. The automated browser fixture covers desktop Chromium. It does not cover Safari, native mobile clients, Tracearr, external HLS subtitles, remux, or live or audio-only HLS.
 
 ## Separate local library mapping
 
@@ -102,8 +102,32 @@ Create or select a separate local Jellyfin **Movies** library. In the existing J
 
 The LAN follow-up passed 333 tests, including the existing 313-test baseline. The Release build completed with zero warnings and errors. ConfigCheck, page lint, the redirect contract and Chromium transport fixture passed. An isolated Jellyfin 12.4.0 server accepted an opted-in private IPv4 client over its direct HTTP listener, issued a route-scoped HttpOnly/SameSite Strict cookie, and returned an empty 307 to a real HTTPS Jellyfin remote. The remote returned its master and CORS header for the LAN origin. Disabled HTTP, spoofed forwarding, a mismatched host, missing cookies and stopped-cookie replay were rejected. Trusted-forwarded HTTPS and native local Range playback still passed. This follow-up did not exercise the production LAN, Cloudflare Tunnel, or full stock-Web decoding from a LAN HTTP page.
 
-### Docker bridge release gate
+## PR #6 production acceptance
 
-An actual rootless Docker bridge with a published port was tested with a disposable HTTP peer probe. The container received the bridge gateway as the TCP peer instead of the client's bound LAN address. This confirms why that publisher cannot meet the original-client requirement. The automated policy tests cover the source-preserving case and reject gateway peers even when a broad approved CIDR would otherwise include them.
+The operator verified playback on Jellyfin 12.4.0 in a standard rootful Docker bridge deployment. The published port preserved the original LAN client IP. Local HTTP used the trusted LAN opt-in and public HTTPS used a tunnel. These are production observations for source commit `fb41458ac5f32f2347577bdd3cf5f8998fe4110e`.
 
-The source-preserving Docker path still needs end-to-end stock Web verification on a rootful, isolated Docker host. From a separate approved LAN client, verify that Jellyfin observes the original client address and that the browser performs authenticated PlaybackInfo, receives the empty HLS redirect, fetches remote playlists and segments, decodes video, seeks, changes audio, and stops the correct remote encoder. Verify native local playback and public HTTPS separately. From a separate unapproved network, confirm the published port is inaccessible. Confirm spoofed forwarding headers and unauthorized authorities fail, and check the browser network trace and local server logs for media relay or local FFmpeg. Keep LAN HTTP disabled in production until those checks pass in the intended network topology.
+| Client | Trusted LAN HTTP | Public HTTPS |
+| --- | --- | --- |
+| Desktop browser | Pass | Pass |
+| Android Chrome | Pass | Pass |
+| Jellyfin Android TV | Pass | Pass |
+| Official Jellyfin Android app | Fail — Source error | Fail — Source error |
+
+The operator reported HTTP 200 from PlaybackInfo on both connections and a route-scoped HttpOnly, SameSite Strict LAN HTTP session cookie with an approximately 15-minute expiry. The official Android app source error is a known limitation on both connections. Its cause and alternate app player settings were not established. Android Chrome is a separately validated client. The matrix records observed playback on the tested setup. It does not establish codec, player setting or device coverage beyond those observations.
+
+The production build passed 348 tests and ConfigCheck with zero build warnings or errors. The operator-built deployed DLL had SHA-256 `55f34d2862eacb8bad5dacf43bd69a4d58600ea21cd2b7350e7972aeb57bea35`.
+
+### Isolated verification
+
+PR #6 also passed 348 tests, Release build, ConfigCheck, page lint, configuration UI and redirect contract checks in development. Stock Jellyfin 12.4 Web in Chromium verified remote-only HTTPS HLS decoding, seeking, audio switching, remote encoder cleanup, local playback reporting and native local Range playback. The native LAN HTTP fixture verified PlaybackInfo, cookie issuance, redirect and remote CORS, plus rejection of spoofed forwarding, untrusted HTTP and stopped-cookie replay.
+
+A separate rootless Docker published-port probe saw the bridge gateway as the TCP peer. That topology fails closed. The source-preserving rootful Docker playback result came from production observation. The automated suite did not reproduce that published-port browser path.
+
+### Remaining production release checks
+
+- **Firewall isolation.** From outside the approved LAN, confirm the published HTTP port is unreachable, including through public ingress and reverse proxies. Retain explicit origins and CIDRs, source-preserving port publishing, and the network isolation described above.
+- **Session cleanup.** Confirm playback stop and audio switching clean up the correct remote encoder session. Verify stopped LAN grants cannot be replayed and expire as configured. The isolated tests cover cleanup and stopped-cookie replay.
+- **Native local playback.** Smoke-test a locally stored movie on the deployed server, including seeking and stopping. The isolated runtime passed native PlaybackInfo and Range playback.
+- **Remote media delivery.** Confirm the browser retrieves playlists, initialization files and media segments from the remote server, that the local Jellyfin server returns an empty redirect, and that local logs show no media relay or local FFmpeg for the mapped item. Record the result without authenticated URLs or network exports containing tokens. The isolated HTTPS browser verified remote-only HLS.
+
+The supplied production report establishes playback for the passing clients. It does not include separate results for the four checks above. Record those results before merge approval. Leave trusted LAN HTTP off wherever its network boundary cannot be established.

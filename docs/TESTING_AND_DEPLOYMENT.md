@@ -46,7 +46,7 @@ The experimental per-source opt-in, browser network procedure, credential exposu
 
 ## RemoteAdaptive HLS
 
-See the [HLS compatibility matrix and rollout checks](REMOTE_ADAPTIVE_HLS.md). Leave the separate HLS opt-in disabled until an isolated browser confirms the remote origin already permits its requests.
+See the [HLS compatibility matrix, production observations and remaining release checks](REMOTE_ADAPTIVE_HLS.md#pr-6-production-acceptance). Leave the separate HLS opt-in disabled until an isolated browser confirms the remote origin already permits its requests.
 
 ## Playback settings page
 
