@@ -18,7 +18,7 @@
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="serverUrlOverride">Local server URL used inside .strm files</label>
-                    <input id="serverUrlOverride" type="text" is="emby-input" placeholder="http://192.168.1.10:8096" />
+                    <input id="serverUrlOverride" type="text" is="emby-input" placeholder="https://local.example.com" />
                     <div class="fieldDescription">Leave empty to auto-detect. Set it explicitly if clients must reach this server on a fixed address.</div>
                 </div>
                 <div class="inputContainer">
@@ -320,27 +320,36 @@
                 html += '<div class="inputContainer">';
                 html += '<label class="inputLabel inputLabelUnfocused">Playback mode</label>';
                 html += '<select is="emby-select" data-field="PlaybackMode">';
-                html += '<option value="Proxy"' + (instance.PlaybackMode === 'Proxy' ? ' selected' : '') + '>Proxy streaming</option>';
-                html += '<option value="Direct"' + (instance.PlaybackMode === 'Direct' ? ' selected' : '') + '>Direct remote streaming</option>';
-                html += '<option value="RemoteAdaptive"' + (instance.PlaybackMode === 'RemoteAdaptive' ? ' selected' : '') + '>RemoteAdaptive (experimental web Direct Play)</option>';
+                html += '<option value="Proxy"' + (instance.PlaybackMode === 'Proxy' ? ' selected' : '') + '>Proxy (server relay)</option>';
+                html += '<option value="Direct"' + (instance.PlaybackMode === 'Direct' ? ' selected' : '') + '>Direct URL (advanced)</option>';
+                html += '<option value="RemoteAdaptive"' + (instance.PlaybackMode === 'RemoteAdaptive' ? ' selected' : '') + '>Remote Adaptive (Direct Play + HLS)</option>';
                 html += '</select></div>';
-                html += textField('DirectMediaUrlTemplate', 'Direct media URL template', instance.DirectMediaUrlTemplate, 'https://media.example.com/{itemId}');
+
+                html += '<div data-playback-mode="Proxy"' + (instance.PlaybackMode === 'Proxy' ? '' : ' hidden') + '>';
+                html += '<div class="fieldDescription">Media passes through the local Jellyfin server and consumes its bandwidth.</div>';
+                html += '<div><label><input type="checkbox" data-field="RequireProxyLink"'
+                    + (instance.RequireProxyLink ? ' checked' : '') + ' /> Require signed proxy URLs</label></div>';
+                html += '<div class="fieldDescription">Signed links restrict access to a particular mirrored item and stream kind. Anyone who obtains a link can replay it while the signing key remains valid. Links have no automatic expiration. Enabling this option requires a sync and library rescan.</div></div>';
+
+                html += '<div data-playback-mode="Direct"' + (instance.PlaybackMode === 'Direct' ? '' : ' hidden') + '>';
+                html += '<div class="fieldDescription">Plays an independently authorized HTTPS URL without remote Jellyfin playback negotiation. The client must already have access to the destination.</div>';
+                html += textField('DirectMediaUrlTemplate', 'Authorized media URL template', instance.DirectMediaUrlTemplate, 'https://media.example.com/{itemId}');
+                html += '<div><label><input type="checkbox" data-field="ProtectDirectBandwidth"'
+                    + (instance.ProtectDirectBandwidth ? ' checked' : '') + ' /> Prevent local media relay for Direct URL playback</label></div>';
+                html += '<div class="fieldDescription">Protection blocks local relay fallback. Enable it only for compatible clients, then sync and rescan. Keep passwords and reusable tokens out of the template.</div></div>';
+
+                html += '<div data-playback-mode="RemoteAdaptive"' + (instance.PlaybackMode === 'RemoteAdaptive' ? '' : ' hidden') + '>';
+                html += '<div class="fieldDescription">Preferred for authenticated Jellyfin-to-Jellyfin playback. The remote server negotiates Direct Play or eligible HLS for compatible clients. Local media fallback is blocked. No media URL template is needed.</div>';
                 html += '<div><label><input type="checkbox" data-field="AllowRemoteAccountTokenDelivery"'
-                    + (instance.AllowRemoteAccountTokenDelivery ? ' checked' : '') + ' /> Allow remote account token delivery to web clients</label></div>';
-                html += '<div class="fieldDescription">RemoteAdaptive only. The token can grant access to other APIs and media permitted by the remote account. Enable only for an account authorized for onward media sharing.</div>';
+                    + (instance.AllowRemoteAccountTokenDelivery ? ' checked' : '') + ' /> Allow remote access token delivery to web clients</label></div>';
+                html += '<div class="fieldDescription">The client receives a reusable non-admin token that can access other APIs and media allowed by the remote account. Enable only for an account authorized for onward sharing.</div>';
                 html += '<div><label><input type="checkbox" data-field="EnableRemoteHls"'
-                    + (instance.EnableRemoteHls ? ' checked' : '') + ' /> Allow experimental remote HLS for Jellyfin Web</label></div>';
-                html += '<div class="fieldDescription">Requires token delivery and a same-origin Skylan Web client. The remote server must permit cross-origin HLS requests.</div>';
+                    + (instance.EnableRemoteHls ? ' checked' : '') + ' /> Enable remote HLS playback for Jellyfin Web</label></div>';
+                html += '<div class="fieldDescription">Requires token delivery, a compatible browser, and remote CORS support. Use HTTPS unless you explicitly enable the trusted LAN HTTP option below.</div>';
                 html += '<div><label><input type="checkbox" data-field="AllowRemoteHlsOnTrustedLanHttp"'
                     + (instance.AllowRemoteHlsOnTrustedLanHttp ? ' checked' : '') + ' /> Allow remote HLS over trusted LAN HTTP</label></div>';
-                html += textField('TrustedLanHttpSubnets', 'Trusted LAN HTTP client subnets', instance.TrustedLanHttpSubnets, '192.168.20.0/24');
-                html += '<div class="fieldDescription">Comma-separated private IPv4 CIDRs. HTTP exposes cookies and the remote token to observers. Use only on a private network isolated from proxies and public ingress.</div>';
-                html += '<div><label><input type="checkbox" data-field="ProtectDirectBandwidth"'
-                    + (instance.ProtectDirectBandwidth ? ' checked' : '') + ' /> Block Skylan relay for Direct playback</label></div>';
-                html += '<div><label><input type="checkbox" data-field="RequireProxyLink"'
-                    + (instance.RequireProxyLink ? ' checked' : '') + ' /> Require a signed mirror link for Proxy playback</label></div>';
-                html += '<div class="fieldDescription">Protected Direct needs a supported client and independently authorized media. Switching either protection on requires a sync and library rescan.</div>';
-                html += '<div class="fieldDescription">Proxy relays original media through this server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive supports compatible web Direct Play when account-token delivery is enabled. Remote HLS requires its separate opt-in. Do not enter passwords or reusable access tokens in the template.</div>';
+                html += textField('TrustedLanHttpSubnets', 'Trusted LAN HTTP client subnets', instance.TrustedLanHttpSubnets, 'Private IPv4 CIDRs, separated by commas');
+                html += '<div class="fieldDescription">Requires a direct listener on an isolated trusted LAN. HTTP exposes cookies and remote tokens to network observers.</div></div>';
 
                 html += '<div class="checkboxContainer"><label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" data-field="DownloadImages"'
                     + (instance.DownloadImages ? ' checked' : '') + ' /><span>Download artwork</span></label></div>';
@@ -725,6 +734,17 @@
 
                 el('syncNow').addEventListener('click', startSync);
                 el('refreshStatus').addEventListener('click', pollStatus);
+
+                el('instances').addEventListener('change', function (event) {
+                    if (event.target.getAttribute('data-field') !== 'PlaybackMode') {
+                        return;
+                    }
+
+                    var card = event.target.closest('.instance-card');
+                    card.querySelectorAll('[data-playback-mode]').forEach(function (section) {
+                        section.hidden = section.getAttribute('data-playback-mode') !== event.target.value;
+                    });
+                });
 
                 el('instances').addEventListener('click', function (event) {
                     var node = event.target;

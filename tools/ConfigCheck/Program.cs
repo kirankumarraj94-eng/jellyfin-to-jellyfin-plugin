@@ -14,7 +14,7 @@ var options = new JsonSerializerOptions(JsonSerializerDefaults.General)
 var config = new PluginConfiguration
 {
     DefaultBasePath = "/media/j2j",
-    ServerUrlOverride = "http://192.168.87.170:8096",
+    ServerUrlOverride = "http://local-jellyfin.test:8096",
     SyncOnStartup = true,
     ScheduleIntervalHours = 6,
     Instances = new List<SourceInstance>
@@ -25,7 +25,7 @@ var config = new PluginConfiguration
             Name = "Home",
             BaseUrl = "http://remote:8096",
             Username = "probe",
-            Password = "SECRET",
+            Password = "fixture-password",
             Enabled = true,
             DownloadImages = false,
             LastSyncUtc = new DateTime(2026, 11, 5, 10, 0, 0, DateTimeKind.Utc),
@@ -113,8 +113,8 @@ Console.WriteLine(NfoBuilder.Season(1, "Season 1"));
 
 Console.WriteLine();
 Console.WriteLine("--- Remote client smoke test ---");
-Console.WriteLine($"movie url : {RemoteJellyfinClient.BuildStreamUrl("http://192.168.87.170:8096/", "abc123", "video")}");
-Console.WriteLine($"audio url : {RemoteJellyfinClient.BuildStreamUrl("http://192.168.87.170:8096", "abc123", "audio")}");
+Console.WriteLine($"movie url : {RemoteJellyfinClient.BuildStreamUrl("http://local-jellyfin.test:8096/", "abc123", "video")}");
+Console.WriteLine($"audio url : {RemoteJellyfinClient.BuildStreamUrl("http://local-jellyfin.test:8096", "abc123", "audio")}");
 Console.WriteLine($"default   : {RemoteJellyfinClient.BuildStreamUrl("http://host:8096", "abc123", null)}");
 Console.WriteLine($"normalize : [{RemoteJellyfinClient.NormalizeBaseUrl("  http://host:8096///  ")}]");
 Console.WriteLine($"isAudioKind(video)={RemoteJellyfinClient.IsAudioKind("video")} isAudioKind(AUDIO)={RemoteJellyfinClient.IsAudioKind("AUDIO")} isAudioKind(null)={RemoteJellyfinClient.IsAudioKind(null)}");

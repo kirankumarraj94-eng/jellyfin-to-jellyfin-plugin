@@ -116,7 +116,7 @@ public sealed class AdminController : ControllerBase
                 return BadRequest("RemoteAdaptive requires an HTTPS server URL without credentials, query strings or fragments.");
             }
 
-            if (instance.AllowRemoteHlsOnTrustedLanHttp
+            if (instance.PlaybackMode == "RemoteAdaptive" && instance.AllowRemoteHlsOnTrustedLanHttp
                 && !Services.Playback.TrustedLanHlsAccess.TryParseSubnets(instance.TrustedLanHttpSubnets, out _))
             {
                 return BadRequest("Trusted LAN HTTP requires comma-separated private IPv4 CIDRs.");

@@ -344,7 +344,7 @@ public sealed class MirrorGeneratorTests : IDisposable
     {
         return new MirrorGenerator(
             _client,
-            "huoc",
+            "remote-fixture",
             "http://local:8096/",
             false,
             removeStaleFiles,
@@ -372,7 +372,7 @@ public sealed class MirrorGeneratorTests : IDisposable
         var mapping = await store.ReadAsync(strm);
 
         Assert.NotNull(mapping);
-        Assert.Equal("huoc", mapping!.InstanceId);
+        Assert.Equal("remote-fixture", mapping!.InstanceId);
         Assert.Equal(MappingMovieId, mapping.RemoteItemId);
         Assert.Equal(MappingLibraryId, mapping.RemoteLibraryId);
         Assert.Equal("video", mapping.MediaKind);

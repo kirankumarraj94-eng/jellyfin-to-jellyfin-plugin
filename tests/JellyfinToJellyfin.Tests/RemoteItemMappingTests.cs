@@ -18,7 +18,7 @@ public sealed class RemoteItemMappingTests : IDisposable
     }
 
     private static RemoteItemMapping CreateMapping(
-        string instanceId = "huoc",
+        string instanceId = "remote-fixture",
         string mediaKind = "video",
         int schemaVersion = 1,
         string remoteItemId =

@@ -93,7 +93,7 @@ public class SourceInstance
     public string LocalServerUrl { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the playback mode: Proxy, Direct, or fail-closed RemoteAdaptive negotiation.
+    /// Gets or sets the playback mode: Proxy, Direct, or RemoteAdaptive.
     /// </summary>
     public string PlaybackMode { get; set; } = "Proxy";
 

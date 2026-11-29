@@ -3,14 +3,13 @@
 [![Build](https://github.com/Lowitle/jellyfin-to-jellyfin-plugin/actions/workflows/build.yml/badge.svg)](https://github.com/Lowitle/jellyfin-to-jellyfin-plugin/actions/workflows/build.yml)
 
 A Jellyfin plugin that mirrors the libraries of one or more **remote Jellyfin servers** into your
-local server as a `.strm` tree, and proxies the original files so they play here without ever
-downloading a full copy.
+local Jellyfin server as a `.strm` tree. Play using the local server relay or a compatible direct delivery mode without keeping a full local copy.
 
 It is meant for the common "two servers, one library" case: a source server that holds the files
 (friends/family NAS, seedbox, second home) and a destination server that only needs to browse and
 play them with its own users, libraries and metadata.
 
-## How it works
+## How mirroring and Proxy playback work
 
 ```
                         +-------------------------------+
@@ -34,7 +33,7 @@ play them with its own users, libraries and metadata.
    with that session token. The password never leaves the server and the token is kept in memory.
 2. It writes one `.strm` per playable item, plus `.nfo` metadata and (optionally) artwork, into a
    folder that a local library points at.
-3. Each `.strm` contains only a URL of the destination server
+3. In Proxy mode, each `.strm` contains a URL of the local Jellyfin server
    (`http://<your-server>/JellyfinToJellyfin/stream/<instance>/<itemId>?k=video`).
 4. When a user plays that file, the plugin proxies the request to the source server, forwarding
    `Range`, `ETag` and cache validators, so seeking and direct play work as usual.
@@ -42,7 +41,7 @@ play them with its own users, libraries and metadata.
 ## Requirements
 
 - Jellyfin **10.11.x** (built against `10.11.6`, `net9.0`).
-- The destination server must be able to reach the source server over HTTP(S).
+- The destination server must be able to reach the source server over HTTP(S). Remote Adaptive requires a remote HTTPS URL.
 - A path that the Jellyfin process can write to (local disk, SMB/NFS mount, etc.).
 - A user account on every source server with access to the libraries to mirror. A **non-admin** account
   is enough and strongly recommended: the plugin only reads the catalog. Two-factor authentication must
@@ -172,7 +171,7 @@ All `/JellyfinToJellyfin/api/*` endpoints require an admin (elevated) session.
 | --- | --- | --- |
 | `GET` | `/JellyfinToJellyfin/api/config` | Current configuration. |
 | `POST` | `/JellyfinToJellyfin/api/config` | Replace and persist the configuration. |
-| `POST` | `/JellyfinToJellyfin/api/test` | Body `{ BaseUrl, Username, Password }`: check a remote server, returns its name/version and the user used. |
+| `POST` | `/JellyfinToJellyfin/api/test` | Body `{ BaseUrl, Username, Password }`: check a remote server and return its name and version. |
 | `POST` | `/JellyfinToJellyfin/api/libraries` | Same body: list the remote libraries. |
 | `GET` | `/JellyfinToJellyfin/api/local-libraries` | List local libraries (for mapping targets). |
 | `POST` | `/JellyfinToJellyfin/api/sync?instanceId=` | Start a background sync (all enabled instances when omitted). |
@@ -268,6 +267,14 @@ plugin repository URL above.
 GPL-3.0 — see [LICENSE](LICENSE).
 
 
-## Playback modes on the Skylan development branch
+## Playback modes
 
-Proxy is the default and sends media through the local server. Direct uses a separately authorized HTTPS media URL template. RemoteAdaptive can deliver compatible original media to Jellyfin Web with the explicit per-source account-token opt-in. An additional opt-in enables video HLS through a player-facing redirect. See [web Direct Play](docs/REMOTE_ADAPTIVE_WEB.md) and [remote HLS](docs/REMOTE_ADAPTIVE_HLS.md) and [legacy mirror migration](docs/TESTING_AND_DEPLOYMENT.md#legacy-mirrors).
+| Mode | Delivery |
+| --- | --- |
+| **Proxy (server relay)** | The default. Media passes through the local Jellyfin server and consumes its bandwidth. Optional signed proxy URLs restrict the link to one mirrored item and stream kind. The links remain replayable while the signing key is valid and have no automatic expiration. |
+| **Direct URL (advanced)** | Uses an independently authorized HTTPS URL template. It does not call remote Jellyfin PlaybackInfo. Optional relay protection blocks local fallback for compatible clients. |
+| **Remote Adaptive (Direct Play + HLS)** | Preferred for authenticated Jellyfin-to-Jellyfin playback with compatible Web clients. It uses remote Jellyfin credentials and PlaybackInfo, with no URL template. Compatible media plays directly. With a separate HLS opt-in, eligible incompatible source media can be converted on the remote server and sent directly to the browser. Local fallback stays blocked. |
+
+Direct URL and Remote Adaptive Direct Play are separate implementations. The settings page shows controls for the selected mode and retains values for the other modes. Existing saved mode identifiers and defaults are preserved. Security-sensitive opt-ins remain off unless explicitly enabled.
+
+Remote access token delivery exposes a reusable non-admin account token, including access to other media and APIs permitted for that account. HLS requires a compatible browser and remote CORS support. Use HTTPS by default. [Web Direct Play](docs/REMOTE_ADAPTIVE_WEB.md) · [Remote HLS and restricted LAN HTTP](docs/REMOTE_ADAPTIVE_HLS.md) · [Legacy mirror migration](docs/TESTING_AND_DEPLOYMENT.md#legacy-mirrors)

@@ -1,5 +1,7 @@
 # Release candidate
 
+This document records an earlier development stage. See [current playback modes](../README.md#playback-modes) and [current HLS validation](REMOTE_ADAPTIVE_HLS.md).
+
 The branch includes PR #1's negotiation and safeguards and PR #2's stock-server investigation. The plugin retains its `net9.0` target and Jellyfin 10.11.6 compile-time API references.
 
 ## Jellyfin 12.4
@@ -14,13 +16,13 @@ Web 12.4 still uses the pinned API client 1.11.0 and feeds TranscodingUrl to its
 
 | Mode | Behavior |
 | --- | --- |
-| Proxy | Skylan relays original media. An optional signed mirror link limits the otherwise-anonymous route to a specific source, remote item and stream kind. Valid legacy GUID URLs still work when the setting is disabled. |
+| Proxy | The local Jellyfin server relays original media. An optional signed mirror link limits the otherwise-anonymous route to a specific source, remote item and stream kind. Valid legacy GUID URLs still work when the setting is disabled. |
 | Direct | Existing template playback is preserved by default. Opt-in bandwidth protection makes PlaybackInfo return an independently authorized HTTPS Path with no local stream or transcoding capability. A resync replaces the STRM payload with a local unavailable endpoint, so regular library probing cannot fetch bulk media from the external URL. |
 | RemoteAdaptive | Experimental negotiation-only. It remains unavailable for delivery. Stock remote Jellyfin's account token is not a media grant. |
 
-Protected Direct requires a file extension supported by the plugin and an origin that independently authorizes the player. It never probes the external URL during PlaybackInfo, invents a credential, alters the origin's HLS manifest or returns a redirect. A player-facing redirect offers no advantage when that same independently authorized URL can be returned as Path. A redirect reached via a native streaming route could be followed on Skylan and relay the body.
+Protected Direct requires a file extension supported by the plugin and an origin that independently authorizes the player. It never probes the external URL during PlaybackInfo, invents a credential, alters the origin's HLS manifest or returns a redirect. A player-facing redirect offers no advantage when that same independently authorized URL can be returned as Path. A redirect reached via a native streaming route could be followed on the local Jellyfin server and relay the body.
 
-Clients must support direct playback of the chosen asset, including native Range seeking or HLS seeking if available. Skylan does not negotiate a new bitrate or prepare tracks for this mode. Explicit audio or subtitle indices, subtitle burn-in, and a request to disable direct play receive HTTP 422. Protected Direct does not enforce a bandwidth ceiling at the media origin. The native guarded routes fail closed if a client requests local streaming or transcoding. Play-state reporting is still via the native local endpoint where the client supports it. Exact position and reporting continuity need device validation.
+Clients must support direct playback of the chosen asset, including native Range seeking or HLS seeking if available. The local Jellyfin server does not negotiate a new bitrate or prepare tracks for this mode. Explicit audio or subtitle indices, subtitle burn-in, and a request to disable direct play receive HTTP 422. Protected Direct does not enforce a bandwidth ceiling at the media origin. The native guarded routes fail closed if a client requests local streaming or transcoding. Play-state reporting is still via the native local endpoint where the client supports it. Exact position and reporting continuity need device validation.
 
 ## Security and migration
 

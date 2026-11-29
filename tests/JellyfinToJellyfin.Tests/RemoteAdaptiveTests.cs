@@ -85,13 +85,13 @@ public sealed class RemoteAdaptiveTests
             Assert.Equal(RemoteItemResolutionStatus.Rejected, (await resolver.ResolveAsync(legacyPath, configuration)).Status);
 
             using var client = new RemoteJellyfinClient("https://remote.test", "user", "password");
-            var generator = new MirrorGenerator(client, instance.Id, "http://skylan:8096", false, false,
+            var generator = new MirrorGenerator(client, instance.Id, "http://local-jellyfin.test:8096", false, false,
                 NullLogger.Instance, instance.PlaybackMode, remoteLibraryId: remoteLibraryId);
             await generator.GenerateAsync(
                 [new RemoteItem { Id = remoteItemId, Name = "A Movie", Type = "Movie" }],
                 mirror, CancellationToken.None);
 
-            Assert.Equal("http://skylan:8096/JellyfinToJellyfin/adaptive-unavailable",
+            Assert.Equal("http://local-jellyfin.test:8096/JellyfinToJellyfin/adaptive-unavailable",
                 await File.ReadAllTextAsync(legacyPath));
             var resolution = await resolver.ResolveAsync(legacyPath, configuration);
             Assert.Equal(RemoteItemResolutionStatus.Resolved, resolution.Status);

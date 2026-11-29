@@ -18,8 +18,8 @@ public sealed class RemoteJellyfinClientTests
     {
         using var handler = new FakeHandler()
             .EnqueueLogin("token-1")
-            .EnqueueJson("""{"ServerName":"Lowyfin","Version":"10.11.6"}""")
-            .EnqueueJson("""{"ServerName":"Lowyfin","Version":"10.11.6"}""");
+            .EnqueueJson("""{"ServerName":"Remote Jellyfin fixture","Version":"10.11.6"}""")
+            .EnqueueJson("""{"ServerName":"Remote Jellyfin fixture","Version":"10.11.6"}""");
 
         using var client = new RemoteJellyfinClient("http://login-once.test", "mirror", "s3cret", handler);
         await client.GetServerInfoAsync(CancellationToken.None);
@@ -45,7 +45,7 @@ public sealed class RemoteJellyfinClientTests
     {
         using var handler = new FakeHandler()
             .EnqueueLogin("token-1")
-            .EnqueueJson("""{"ServerName":"Lowyfin"}""");
+            .EnqueueJson("""{"ServerName":"Remote Jellyfin fixture"}""");
 
         using var client = new RemoteJellyfinClient("http://no-secrets-in-url.test", "mirror", "s3cret", handler);
         await client.GetServerInfoAsync(CancellationToken.None);
@@ -64,12 +64,12 @@ public sealed class RemoteJellyfinClientTests
             .EnqueueLogin("stale-token")
             .EnqueueStatus(HttpStatusCode.Unauthorized)
             .EnqueueLogin("fresh-token")
-            .EnqueueJson("""{"ServerName":"Lowyfin"}""");
+            .EnqueueJson("""{"ServerName":"Remote Jellyfin fixture"}""");
 
         using var client = new RemoteJellyfinClient("http://relogin-after-401.test", "mirror", "s3cret", handler);
         var info = await client.GetServerInfoAsync(CancellationToken.None);
 
-        Assert.Equal("Lowyfin", info?.ServerName);
+        Assert.Equal("Remote Jellyfin fixture", info?.ServerName);
         Assert.Equal(4, handler.Requests.Count);
         Assert.Equal("stale-token", handler.Requests[1].Token);
         Assert.Equal("fresh-token", handler.Requests[3].Token);

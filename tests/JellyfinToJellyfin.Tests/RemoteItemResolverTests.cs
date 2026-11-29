@@ -28,7 +28,7 @@ public sealed class RemoteItemResolverTests : IDisposable
     }
 
     private SourceInstance CreateInstance(
-        string id = "huoc",
+        string id = "remote-fixture",
         bool enabled = true,
         bool libraryEnabled = true)
     {
@@ -256,7 +256,7 @@ public sealed class RemoteItemResolverTests : IDisposable
     [Fact]
     public async Task ResolvesMultipleRemoteServers()
     {
-        var first = CreateInstance("huoc");
+        var first = CreateInstance("remote-fixture");
         var second = CreateInstance("friend2");
 
         var firstPath = await CreateMediaAsync(first);
@@ -279,14 +279,14 @@ public sealed class RemoteItemResolverTests : IDisposable
             RemoteItemResolutionStatus.Resolved,
             secondResult.Status);
 
-        Assert.Equal("huoc", firstResult.Instance!.Id);
+        Assert.Equal("remote-fixture", firstResult.Instance!.Id);
         Assert.Equal("friend2", secondResult.Instance!.Id);
     }
 
     [Fact]
     public async Task RejectsAmbiguousLibraryDirectories()
     {
-        var first = CreateInstance("huoc");
+        var first = CreateInstance("remote-fixture");
         var second = CreateInstance("friend2");
 
         second.BasePath = first.BasePath;
@@ -305,8 +305,8 @@ public sealed class RemoteItemResolverTests : IDisposable
     [Fact]
     public async Task RejectsDuplicateInstanceIdentifiers()
     {
-        var first = CreateInstance("huoc");
-        var second = CreateInstance("huoc");
+        var first = CreateInstance("remote-fixture");
+        var second = CreateInstance("remote-fixture");
 
         second.BasePath = Path.Combine(_root, "other");
 

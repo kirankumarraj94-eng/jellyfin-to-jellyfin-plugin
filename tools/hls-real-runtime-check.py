@@ -7,7 +7,7 @@ import urllib.parse
 from playwright.sync_api import sync_playwright
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("origin", help="Loopback HTTPS Skylan fixture")
+parser.add_argument("origin", help="Loopback HTTPS local server fixture")
 parser.add_argument("item", help="Local ID of a mapped test movie")
 parser.add_argument("hls_js", type=pathlib.Path)
 parser.add_argument("--direct-diagnostic", action="store_true",

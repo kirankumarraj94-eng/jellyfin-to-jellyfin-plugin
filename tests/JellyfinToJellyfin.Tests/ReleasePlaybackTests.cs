@@ -43,15 +43,15 @@ public sealed class ReleasePlaybackTests
     }
 
     [Theory]
-    [InlineData("Direct", "http://skylan:8096/JellyfinToJellyfin/direct-unavailable")]
-    [InlineData("Proxy", "http://skylan:8096/JellyfinToJellyfin/stream/source/" + RemoteId + "?k=video&j2jLink=")]
+    [InlineData("Direct", "http://local-jellyfin.test:8096/JellyfinToJellyfin/direct-unavailable")]
+    [InlineData("Proxy", "http://local-jellyfin.test:8096/JellyfinToJellyfin/stream/source/" + RemoteId + "?k=video&j2jLink=")]
     public async Task SyncWritesProtectedMirrorUrl(string mode, string expected)
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         try
         {
             using var client = new RemoteJellyfinClient("https://media.test", "user", "secret");
-            var generator = new MirrorGenerator(client, "source", "http://skylan:8096", false, false,
+            var generator = new MirrorGenerator(client, "source", "http://local-jellyfin.test:8096", false, false,
                 NullLogger.Instance, mode, "https://media.test/{itemId}.mp4", LibraryId,
                 protectDirectBandwidth: true, proxyLinkKey: new string('A', 64));
             await generator.GenerateAsync([new RemoteItem { Id = RemoteId, Name = "Movie", Type = "Movie" }], root, default);

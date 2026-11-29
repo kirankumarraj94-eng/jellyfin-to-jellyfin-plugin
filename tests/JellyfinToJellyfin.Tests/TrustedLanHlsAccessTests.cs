@@ -16,16 +16,16 @@ public sealed class TrustedLanHlsAccessTests
         Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, []));
         source.AllowRemoteHlsOnTrustedLanHttp = true;
         Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, []));
-        source.TrustedLanHttpSubnets = "192.168.21.0/24, 192.168.20.0/24";
+        source.TrustedLanHttpSubnets = "192.168.51.0/24, 192.168.50.0/24";
         Assert.NotNull(TrustedLanHlsAccess.EvaluateHttpPeer(context, source, []));
-        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(Request(peer: "192.168.21.5"), source, []));
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(Request(peer: "192.168.51.5"), source, []));
     }
 
     [Theory]
-    [InlineData("1.2.3.4", "192.168.20.145:8096")]
-    [InlineData("192.168.20.10", "public.example:8096")]
-    [InlineData("192.168.20.10", "192.168.21.145:8096")]
-    [InlineData("192.168.20.145", "192.168.20.145:8096")]
+    [InlineData("1.2.3.4", "192.168.50.145:8096")]
+    [InlineData("192.168.50.10", "public.example:8096")]
+    [InlineData("192.168.50.10", "192.168.51.145:8096")]
+    [InlineData("192.168.50.145", "192.168.50.145:8096")]
     public void RejectsPublicPeersPublicHostsAndUnlistedHosts(string peer, string host)
         => Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(Request(peer, host), Source(), []));
 
@@ -49,10 +49,10 @@ public sealed class TrustedLanHlsAccessTests
     public void RequiresUnmodifiedTransportPeerAndExcludesKnownProxies()
     {
         var context = Request();
-        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), ["192.168.20.10"]));
-        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), ["192.168.20.0/25"]));
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), ["192.168.50.10"]));
+        Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), ["192.168.50.0/25"]));
         Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), ["unresolved-proxy.lan"]));
-        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.20.20");
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.50.20");
         Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), []));
         context.Features.Set<HlsConnectionSnapshot>(null);
         Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), []));
@@ -63,7 +63,7 @@ public sealed class TrustedLanHlsAccessTests
     [InlineData("8.8.8.0/24")]
     [InlineData("192.168.0.0/15")]
     [InlineData("127.0.0.0/8")]
-    [InlineData("192.168.20.0/24,invalid")]
+    [InlineData("192.168.50.0/24,invalid")]
     public void RejectsPublicAndInvalidSubnets(string cidrs)
         => Assert.False(TrustedLanHlsAccess.TryParseSubnets(cidrs, out _));
 
@@ -71,9 +71,9 @@ public sealed class TrustedLanHlsAccessTests
     public void RejectsRewrittenAuthorityAndMappedListenerPorts()
     {
         var context = Request();
-        context.Connection.LocalIpAddress = IPAddress.Parse("192.168.20.146");
+        context.Connection.LocalIpAddress = IPAddress.Parse("192.168.50.146");
         Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), []));
-        context.Connection.LocalIpAddress = IPAddress.Parse("192.168.20.145");
+        context.Connection.LocalIpAddress = IPAddress.Parse("192.168.50.145");
         context.Connection.LocalPort = 8097;
         Assert.Null(TrustedLanHlsAccess.EvaluateHttpPeer(context, Source(), []));
     }
@@ -93,8 +93,8 @@ public sealed class TrustedLanHlsAccessTests
         Assert.False(tls.CanRedeem(false, peer));
         Assert.False(lan.CanRedeem(true, null));
         Assert.True(lan.CanRedeem(false, peer));
-        Assert.False(lan.CanRedeem(false, peer with { Address = IPAddress.Parse("192.168.20.20") }));
-        Assert.False(lan.CanRedeem(false, peer with { Host = new HostString("192.168.20.145", 8097) }));
+        Assert.False(lan.CanRedeem(false, peer with { Address = IPAddress.Parse("192.168.50.20") }));
+        Assert.False(lan.CanRedeem(false, peer with { Host = new HostString("192.168.50.145", 8097) }));
         Assert.Null(sessions.Find(lan.Id, tls.Cookie));
         await sessions.StopAsync(lan.Id, Guid.NewGuid(), item);
         Assert.Same(lan, sessions.Find(lan.Id, lan.Cookie));
@@ -105,16 +105,16 @@ public sealed class TrustedLanHlsAccessTests
     private static SourceInstance Source() => new()
     {
         AllowRemoteHlsOnTrustedLanHttp = true,
-        TrustedLanHttpSubnets = "192.168.20.0/24"
+        TrustedLanHttpSubnets = "192.168.50.0/24"
     };
 
-    private static DefaultHttpContext Request(string peer = "192.168.20.10", string host = "192.168.20.145:8096")
+    private static DefaultHttpContext Request(string peer = "192.168.50.10", string host = "192.168.50.145:8096")
     {
         var context = new DefaultHttpContext();
         context.Request.Host = new HostString(host);
         context.Request.Scheme = "http";
         context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
-        context.Connection.LocalIpAddress = IPAddress.Parse("192.168.20.145");
+        context.Connection.LocalIpAddress = IPAddress.Parse("192.168.50.145");
         context.Connection.LocalPort = 8096;
         context.Features.Set(new HlsConnectionSnapshot(context.Connection.RemoteIpAddress, false));
         return context;

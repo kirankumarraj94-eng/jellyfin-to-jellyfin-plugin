@@ -1,5 +1,7 @@
 # RemoteAdaptive implementation status
 
+This document records an earlier development stage. See [current playback modes](../README.md#playback-modes) and [current HLS validation](REMOTE_ADAPTIVE_HLS.md).
+
 Development base is `skylan/direct-remote-playback` at `3f1eb42`. The repository identifies plugin version 0.3.1.1, target `net9.0`, Jellyfin package references 10.11.6 and a .NET 10 CI SDK. The reported production value 12.4.0 could not be verified from the repository. Confirm the actual Jellyfin API version in the Dashboard or server startup log and check the container image tag separately. Production was untouched.
 
 | Phase | Status |

@@ -25,7 +25,7 @@ Back up the plugin configuration and generated mirror tree. Keep the same instan
 
 - Confirm the actual server version in Jellyfin and the LinuxServer.io image tag separately. Test plugin loading and MVC interception on the same version in a disposable container with copies of configuration and mirror files.
 - Check merged local and mirrored movies and TV, library visibility, playback policy restrictions, and independent mappings for two sources. Verify local, Proxy and Direct playback, existing reporting and normal unrelated endpoints.
-- For this branch, expect RemoteAdaptive playback to fail explicitly. Confirm static GET/HEAD and Range, native HLS master/variant/segment, download, subtitles and legacy mirror paths cannot cause bulk relay. Monitor Skylan ingress/egress and active FFmpeg processes.
+- With its playback opt-ins disabled, expect Remote Adaptive playback to fail explicitly. Confirm static GET/HEAD and Range, native HLS master/variant/segment, download, subtitles and legacy mirror paths cannot cause bulk relay. Monitor local Jellyfin ingress and egress and active FFmpeg processes.
 - Once scoped delivery exists, exercise Jellyfin Web, mobile, Android TV and any other deployed clients over both LAN and Cloudflare Tunnel. Verify the player uses the remote host for original media, remux, audio/video transcodes, HLS and subtitles. Check origin/CORS, auth expiry, seeking, quality switches, track switches, pauses, disconnects, retries, concurrent users and remote transcoder cleanup. Inspect responses and logs for reusable secrets. Confirm local Jellyfin and Tracearr attribute session events correctly.
 
 ## Later installation and rollback
@@ -47,3 +47,7 @@ The experimental per-source opt-in, browser network procedure, credential exposu
 ## RemoteAdaptive HLS
 
 See the [HLS compatibility matrix and rollout checks](REMOTE_ADAPTIVE_HLS.md). Leave the separate HLS opt-in disabled until an isolated browser confirms the remote origin already permits its requests.
+
+## Playback settings page
+
+Run `python3 tools/config-mode-check.py` from the repository root with Python Playwright and Chromium installed. It exercises the embedded page with an in-memory configuration API. It verifies the public mode labels, per-instance section visibility, legacy Proxy defaults, and preservation of inactive settings after switching modes and saving.

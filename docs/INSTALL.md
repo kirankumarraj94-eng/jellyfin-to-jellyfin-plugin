@@ -95,8 +95,7 @@ Dashboard → **Plugins** → **Jellyfin to Jellyfin**.
 
 Then:
 
-1. **Test connection** — it must report the source server's name/version and the user it logged in
-   as. A `401` here means a wrong password, 2FA enabled on that account, remote connections disabled,
+1. **Test connection** — it should report the remote Jellyfin server's name and version. A `401` here means a wrong password, 2FA enabled on that account, remote connections disabled,
    or a disabled/revoked account.
 2. **Load remote libraries** — the list shows exactly what that user can see.
 
