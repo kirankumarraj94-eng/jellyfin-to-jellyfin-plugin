@@ -1,6 +1,8 @@
 using System.Text.Json;
 using JellyfinToJellyfin.Configuration;
 using MediaBrowser.Model.MediaInfo;
+using MediaBrowser.Model.Dlna;
+using MediaBrowser.Model.Entities;
 
 namespace JellyfinToJellyfin.Services.Playback;
 
@@ -53,7 +55,7 @@ internal static class AndroidIntegratedHlsPlayback
         source.Id = itemId.ToString("N");
         source.Name = "Remote HLS (Android)";
         source.Path = delivery.Url;
-        source.Protocol = Jellyfin.Data.Enums.MediaProtocol.Http;
+        source.Protocol = MediaProtocol.Http;
         source.Container = "m3u8";
         source.TranscodingUrl = null;
         source.SupportsDirectPlay = true;
