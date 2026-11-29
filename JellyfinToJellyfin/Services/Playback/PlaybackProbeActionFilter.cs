@@ -313,7 +313,7 @@ public sealed class PlaybackProbeActionFilter : IAsyncActionFilter
                 var selectedSource = playback?.MediaSources?.FirstOrDefault();
                 var selectedTransport = selectedSource is null
                     ? "unavailable"
-                    : selectedSource.SupportsDirectPlay && selectedSource.Protocol == Jellyfin.Data.Enums.MediaProtocol.Http
+                    : selectedSource.SupportsDirectPlay && selectedSource.Protocol == MediaProtocol.Http
                         ? "http-direct"
                         : selectedSource.TranscodingSubProtocol == Jellyfin.Data.Enums.MediaStreamProtocol.hls
                             ? "remote-hls"
